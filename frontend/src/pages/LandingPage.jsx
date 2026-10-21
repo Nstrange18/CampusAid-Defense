@@ -5,33 +5,42 @@ import { GraduationCap, HeartHandshake, ShieldCheck, ArrowRight, Search, Sparkle
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { BrandMark } from '../components/BrandMark';
+import { HeroScene } from '../components/HeroScene';
 
 export const LandingPage = () => {
   const { user } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const [campaigns, setCampaigns] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [campaignError, setCampaignError] = useState("");
+  const [retryAttempt, setRetryAttempt] = useState(0);
   const [search, setSearch] = useState("");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
+    let cancelled = false;
     const fetchCampaigns = async () => {
+      setLoading(true);
+      setCampaignError("");
       try {
         const data = await api.get("/campaigns");
-        setCampaigns(data);
+        if (!Array.isArray(data)) throw new Error("Unexpected campaign response");
+        if (!cancelled) setCampaigns(data);
       } catch (err) {
         console.error("Error loading campaigns:", err);
+        if (!cancelled) setCampaignError("We couldn't load campaigns. Check your connection and try again.");
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
     fetchCampaigns();
-  }, []);
+    return () => { cancelled = true; };
+  }, [retryAttempt]);
 
   const filteredCampaigns = campaigns.filter(
     (c) =>
-      c.title.toLowerCase().includes(search.toLowerCase()) ||
-      c.purpose.toLowerCase().includes(search.toLowerCase()),
+      [c.title, c.purpose, c.requested_support_type, c.description]
+        .some((value) => String(value ?? "").toLowerCase().includes(search.trim().toLowerCase())),
   );
 
   const ThemeToggle = () => (
@@ -156,26 +165,26 @@ export const LandingPage = () => {
         )}
       </nav>
 
-      <header className="relative bg-slate-950 text-white py-20 px-4 text-center overflow-hidden">
+      <header className="aid-hero relative py-16 sm:py-20 px-4 text-center overflow-hidden">
         <img
           src="/campusaid-hero.webp"
           alt=""
-          className="absolute inset-0 h-full w-full object-cover object-center"
+          className="aid-hero-image absolute inset-0 h-full w-full object-cover object-center"
           aria-hidden="true"
         />
-        <div className="absolute inset-0 bg-slate-950/65" />
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_65%_75%_at_50%_45%,rgba(15,23,42,0.82),rgba(15,23,42,0.18))]" />
-        <div className="max-w-4xl mx-auto relative z-10 space-y-6 animate-fade-in">
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-blue-500/10 border border-blue-400/30 rounded-full text-blue-200 text-xs font-semibold uppercase tracking-wider backdrop-blur-sm animate-pulse">
+        <div className="aid-hero-wash absolute inset-0" />
+        <div className="aid-hero-copy max-w-4xl mx-auto relative z-10 space-y-6">
+          <HeroScene />
+          <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-blue-50 dark:bg-blue-500/10 border border-blue-200 dark:border-blue-400/30 rounded-full text-blue-700 dark:text-blue-200 text-xs font-semibold uppercase tracking-wider">
             <Sparkles className="h-3.5 w-3.5" />
             Empowering Higher Education
           </div>
           <h1 className="text-4xl md:text-5xl lg:text-6xl font-extrabold tracking-tight leading-tight">
             Supporting Students with Physical Disabilities<br />
-            <span className="bg-linear-to-r from-blue-300 via-indigo-300 to-sky-300 bg-clip-text text-transparent animate-pulse">Through Structured Aid</span>
+            <span className="text-blue-600 dark:text-blue-300">Through Structured Aid</span>
           </h1>
-          <p className="text-slate-200 text-base md:text-lg max-w-2xl mx-auto leading-relaxed">
-            CampusAid connects financially constrained students with verified campus administrators and generous donors. Securely managed, verified, and transparent.
+          <p className="text-slate-600 dark:text-slate-300 text-base md:text-lg max-w-2xl mx-auto leading-relaxed">
+            CampusAid connects students with physical disabilities, campus administrators and donors to fund verified disability-related support needs.
           </p>
           <div className="flex flex-col sm:flex-row justify-center items-center gap-4 pt-4">
             <Link
@@ -187,7 +196,7 @@ export const LandingPage = () => {
             </Link>
             <a 
               href="#campaigns" 
-              className="w-full sm:w-auto flex items-center justify-center px-8 py-3.5 bg-slate-900/65 hover:bg-slate-800/80 text-slate-100 rounded-xl font-bold border border-slate-500/60 backdrop-blur-sm transition-all cursor-pointer"
+              className="w-full sm:w-auto flex items-center justify-center px-8 py-3.5 bg-white/70 hover:bg-blue-50 dark:bg-slate-800/80 dark:hover:bg-slate-700 text-blue-700 dark:text-slate-100 rounded-xl font-bold border border-blue-200 dark:border-slate-700 transition-colors cursor-pointer"
             >
               Browse Campaigns
             </a>
@@ -265,7 +274,8 @@ export const LandingPage = () => {
               </span>
               <input
                 type="text"
-                placeholder="Search tuition, books, accommodation..."
+                placeholder="Search mobility aids, equipment, support..."
+                aria-label="Search campaigns"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="w-full pl-10 pr-4 py-2.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/25 focus:border-blue-500 dark:text-slate-100 dark:focus:border-blue-500 transition-all shadow-sm"
@@ -280,14 +290,20 @@ export const LandingPage = () => {
                 Loading campaign listings...
               </p>
             </div>
+          ) : campaignError ? (
+            <div role="alert" className="bg-white dark:bg-slate-900 text-center py-12 rounded-2xl border border-slate-200 dark:border-slate-800 max-w-lg mx-auto p-6">
+              <h3 className="font-bold text-slate-800 dark:text-slate-100">Campaigns couldn't be loaded</h3>
+              <p className="text-sm text-slate-600 dark:text-slate-300 mt-2">{campaignError}</p>
+              <button type="button" onClick={() => setRetryAttempt((value) => value + 1)} className="mt-5 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold">Try again</button>
+            </div>
           ) : filteredCampaigns.length === 0 ? (
             <div className="bg-white dark:bg-slate-900 text-center py-16 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm max-w-lg mx-auto p-6">
               <HeartHandshake className="h-12 w-12 text-slate-300 dark:text-slate-600 mx-auto mb-3" />
               <h3 className="font-bold text-slate-700 dark:text-slate-300">
-                No campaigns found
+                {search.trim() ? "No matching campaigns" : "No active campaigns yet"}
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                Try refining your search keyword or check back later.
+                {search.trim() ? "Try another keyword or clear your search." : "Approved campaigns will appear here once they are published."}
               </p>
             </div>
           ) : (
@@ -300,7 +316,7 @@ export const LandingPage = () => {
                 return (
                   <div
                     key={c.request_id}
-                    className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm hover:shadow-md hover:border-slate-300/80 dark:hover:border-slate-700 transition-all duration-300 overflow-hidden flex flex-col"
+                    className="aid-campaign-card bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm hover:border-slate-300/80 dark:hover:border-slate-700 overflow-hidden flex flex-col"
                   >
                     <div className="p-6 flex-1 flex flex-col space-y-4">
                       <div className="flex items-start justify-between gap-3">
@@ -332,15 +348,15 @@ export const LandingPage = () => {
                       <div className="space-y-2 pt-2">
                         <div className="flex justify-between text-xs font-medium">
                           <span className="text-slate-500 dark:text-slate-400">
-                            Raised: ₦{c.amount_raised.toLocaleString()}
+                            Raised: ₦{Number(c.amount_raised).toLocaleString()}
                           </span>
                           <span className="text-slate-800 dark:text-slate-200">
-                            Goal: ₦{c.amount_needed.toLocaleString()}
+                            Goal: ₦{Number(c.amount_needed).toLocaleString()}
                           </span>
                         </div>
                         <div className="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-2 overflow-hidden border border-slate-200 dark:border-slate-800 transition-colors">
                           <div
-                            className="bg-blue-600 h-full rounded-full transition-all duration-500"
+                            className="aid-progress bg-blue-600 h-full rounded-full"
                             style={{ width: `${percent}%` }}
                           />
                         </div>

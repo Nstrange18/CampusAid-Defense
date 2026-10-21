@@ -8,6 +8,7 @@ import * as z from 'zod';
 import { ShieldCheck, User, Phone, Mail, Lock, FileText, Briefcase, Sun, Moon, AlertTriangle, XCircle } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { api } from '../api';
+import { LogoutButton } from '../components/LogoutButton';
 
 const adminInviteSchema = z.object({
   fullName: z.string().min(2, "Full name must be at least 2 characters"),
@@ -199,13 +200,12 @@ export const AdminInviteRegisterPage = () => {
             <p className="text-xs text-blue-700 dark:text-blue-300 font-semibold">
               You are currently signed in as {user.full_name}. Log out first if this invite is for a different admin account.
             </p>
-            <button
-              type="button"
-              onClick={handleSwitchAccount}
+            <LogoutButton
+              onConfirm={handleSwitchAccount}
               className="shrink-0 px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold transition-colors"
             >
               Log out here
-            </button>
+            </LogoutButton>
           </div>
         )}
 
