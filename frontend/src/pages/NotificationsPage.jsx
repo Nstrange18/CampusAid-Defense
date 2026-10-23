@@ -1,5 +1,7 @@
+import { ContentSkeleton } from '../components/Loading';
 import React, { useState, useEffect } from 'react';
 import { api } from '../api';
+import { Link } from 'react-router-dom';
 import { Bell, Check, MailOpen, Calendar } from 'lucide-react';
 
 export const NotificationsPage = () => {
@@ -63,10 +65,7 @@ export const NotificationsPage = () => {
       </div>
 
       {loading ? (
-        <div className="text-center py-12">
-          <div className="inline-block animate-spin rounded-full h-8 w-8 border-4 border-blue-500 border-t-transparent mb-2"></div>
-          <p className="text-sm text-slate-500 dark:text-slate-400">Loading notifications...</p>
-        </div>
+        <ContentSkeleton variant="table" message="Loading notifications" />
       ) : notifications.length === 0 ? (
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm p-8 text-center rounded-2xl max-w-md mx-auto transition-colors duration-300">
           <Bell className="h-12 w-12 text-slate-400 dark:text-slate-650 mx-auto mb-3" />
@@ -91,7 +90,7 @@ export const NotificationsPage = () => {
               <div className="flex-1 space-y-1.5 min-w-0">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
                   <h4 className={`text-sm ${!n.is_read ? 'font-bold text-slate-800 dark:text-slate-100' : 'font-medium text-slate-700 dark:text-slate-300'}`}>
-                    {n.title}
+                    {n.enquiry_id ? <Link className="underline" to={`/enquiries/${n.enquiry_id}`}>{n.title} — open enquiry</Link> : n.title}
                   </h4>
                   <div className="flex items-center gap-1 text-[10px] text-slate-500 dark:text-slate-400">
                     <Calendar className="h-3 w-3" />

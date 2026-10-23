@@ -3,6 +3,7 @@ import { BrandMark } from './BrandMark';
 
 // Use the public embed URL issued by Spline, not an editor or .splinecode URL.
 const sceneUrl = (() => {
+  if (import.meta.env.VITE_OFFLINE_MODE === 'true') return null;
   try {
     const url = new URL(import.meta.env.VITE_SPLINE_PUBLIC_URL);
     return url.protocol === 'https:' && url.hostname === 'my.spline.design' ? url.href : null;

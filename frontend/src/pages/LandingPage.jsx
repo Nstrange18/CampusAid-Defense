@@ -1,3 +1,4 @@
+import { ContentSkeleton } from '../components/Loading';
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
@@ -284,12 +285,7 @@ export const LandingPage = () => {
           </div>
 
           {loading ? (
-            <div className="text-center py-12">
-              <div className="inline-block animate-spin rounded-full h-8 w-8 border-4 border-blue-500 border-t-transparent mb-2"></div>
-              <p className="text-sm text-slate-500">
-                Loading campaign listings...
-              </p>
-            </div>
+            <ContentSkeleton variant="cards" message="Loading campaign listings" />
           ) : campaignError ? (
             <div role="alert" className="bg-white dark:bg-slate-900 text-center py-12 rounded-2xl border border-slate-200 dark:border-slate-800 max-w-lg mx-auto p-6">
               <h3 className="font-bold text-slate-800 dark:text-slate-100">Campaigns couldn't be loaded</h3>

@@ -1,13 +1,17 @@
-import React, { useState, useEffect } from 'react';
+import { ContentSkeleton } from '../components/Loading';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
+import { formatMoney, cents } from '../utils/money';
 import { api, API_URL } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { CheckSquare, DollarSign, HeartHandshake, Users, Clock, Landmark, Activity, ChevronRight, Save, Plus, Upload, ExternalLink, FileText, CheckCircle, AlertCircle, X } from 'lucide-react';
 import { toast } from 'react-toastify';
-import { confirmToast } from '../utils/toastActions';
+
+import { saveThenUpload } from '../utils/financialUpload';
 
 export const AdminDashboard = () => {
   const { user } = useAuth();
+  const paymentDialog = useRef(null);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState("overview"); // overview, disbursements
@@ -31,14 +35,31 @@ export const AdminDashboard = () => {
   const [selectedCampaignId, setSelectedCampaignId] = useState("");
   const [recipientType, setRecipientType] = useState("school"); // school, hostel, hospital, vendor, student_exception
   const [recipientName, setRecipientName] = useState("");
+  const [recipientVerification, setRecipientVerification] = useState("");
+  const [recipientConfirmed, setRecipientConfirmed] = useState(false);
+  const [paymentDate, setPaymentDate] = useState(new Date().toISOString().slice(0,16));
   const [amountDisbursed, setAmountDisbursed] = useState("");
   const [paymentReference, setPaymentReference] = useState("");
   const [disbursementNotes, setDisbursementNotes] = useState("");
   const [evidenceFile, setEvidenceFile] = useState(null);
+  const [savedDisbursement, setSavedDisbursement] = useState(null);
   const [submittingDisbursement, setSubmittingDisbursement] = useState(false);
   const [disburseError, setDisburseError] = useState("");
   const [disburseSuccess, setDisburseSuccess] = useState("");
   const isSuperAdmin = user?.is_super_admin === true;
+  useEffect(() => {
+    if (!showLogModal || !paymentDialog.current) return;
+    const dialog = paymentDialog.current, previous = document.activeElement;
+    if (!dialog.open) dialog.showModal();
+    const keyboard = event => {
+      if (event.key !== "Tab") return;
+      const items = [...dialog.querySelectorAll("button, input, select, textarea, a[href]")].filter(el => !el.disabled);
+      if (event.shiftKey && document.activeElement === items[0]) { event.preventDefault(); items.at(-1)?.focus(); }
+      else if (!event.shiftKey && document.activeElement === items.at(-1)) { event.preventDefault(); items[0]?.focus(); }
+    };
+    dialog.addEventListener("keydown", keyboard);
+    return () => { dialog.removeEventListener("keydown", keyboard); if (dialog.open) dialog.close(); previous?.focus(); };
+  }, [showLogModal]);
 
   const fetchDashboard = async () => {
     try {
@@ -96,7 +117,7 @@ export const AdminDashboard = () => {
     setErrorMsg("");
 
     if (!isSuperAdmin) {
-      setErrorMsg("Only super admins can update the trust account settings.");
+      setErrorMsg("Only Platform Administrators can update the trust account settings.");
       setSavingAccount(false);
       return;
     }
@@ -126,62 +147,52 @@ export const AdminDashboard = () => {
       return;
     }
 
-    const amt = parseFloat(amountDisbursed);
-    if (isNaN(amt) || amt <= 0) {
-      setDisburseError("Disbursement amount must be greater than zero.");
+    try {
+      const amount = cents(amountDisbursed);
+      if (amount <= 0n) throw new Error("Amount must be positive.");
+      if (!recipientConfirmed || recipientVerification.trim().length < 20) throw new Error("Confirm the institutional/provider recipient and document the verification performed (20–1000 characters).");
+      if (disbursementNotes.trim().length < 20) throw new Error("Explain how this payment serves the approved support purpose (20–1000 characters).");
+      if (!evidenceFile) throw new Error("Select the external payment evidence. If an upload previously failed, retry using the saved record.");
+      if (!savedDisbursement) {
+        const campaign = allCampaigns.find(c => c.request_id === Number(selectedCampaignId));
+        const spent = disbursements.filter(d => d.request_id === Number(selectedCampaignId) && ['pending', 'disbursed'].includes(d.disbursement_status));
+        const available = cents(campaign?.amount_raised || 0) - spent.reduce((sum, d) => sum + cents(d.amount_disbursed), 0n);
+        if (amount > available) throw new Error("Amount exceeds the unspent verified balance. Refresh the records.");
+      }
+    } catch (err) {
+      setDisburseError(err.message || "Use a positive amount with at most two decimal places.");
       return;
     }
-
-    // Double check that we don't disburse more than target (warning/guard)
-    const targetCampaign = allCampaigns.find(c => c.request_id === parseInt(selectedCampaignId));
-    if (targetCampaign && amt > targetCampaign.amount_raised) {
-      const confirmed = await confirmToast({
-        title: "Disbursement exceeds raised amount",
-        message: `The disbursement amount (${amt.toLocaleString()}) exceeds the funds raised (${targetCampaign.amount_raised.toLocaleString()}) for this campaign. Proceed?`,
-        confirmLabel: "Proceed",
-        confirmClassName: "bg-orange-600 hover:bg-orange-700 text-white",
-      });
-      if (!confirmed) return;
-    }
-
     setSubmittingDisbursement(true);
     try {
-      // Step 1: Create disbursement record
-      const disbursementRecord = await api.post("/admin/disbursements", {
-        request_id: parseInt(selectedCampaignId),
-        recipient_type: recipientType,
-        recipient_name: recipientName,
-        amount_disbursed: amt,
-        payment_reference: paymentReference,
-        disbursement_notes: disbursementNotes
+      await saveThenUpload({
+        saved: savedDisbursement,
+        create: () => api.post("/admin/disbursements", {
+          request_id: Number(selectedCampaignId), recipient_type: recipientType,
+          recipient_name: recipientName, amount_disbursed: amountDisbursed,
+          payment_reference: paymentReference.trim(), disbursement_notes: disbursementNotes,
+          payment_reason: disbursementNotes.trim(), recipient_verification: recipientVerification.trim(),
+          recipient_confirmed: recipientConfirmed, payment_date: paymentDate + ":00Z"
+        }),
+        findExisting: async () => (await api.get('/admin/disbursements')).find(d =>
+          d.payment_reference === paymentReference.trim() && d.request_id === Number(selectedCampaignId) &&
+          cents(d.amount_disbursed) === cents(amountDisbursed) && d.recipient_type === recipientType &&
+          d.recipient_name === recipientName.trim() && (d.disbursement_notes || '').trim() === disbursementNotes.trim()),
+        onSaved: setSavedDisbursement,
+        upload: evidenceFile ? record => api.uploadFile(`/admin/disbursements/${record.disbursement_id}/evidence`, evidenceFile) : null
       });
-
-      // Step 2: Upload receipt file if provided
-      if (evidenceFile) {
-        await api.uploadFile(`/admin/disbursements/${disbursementRecord.disbursement_id}/evidence`, evidenceFile);
-      }
-
-      setDisburseSuccess("Disbursement logged successfully and student notification dispatched!");
-      
-      // Reset Form
-      setSelectedCampaignId("");
-      setRecipientType("school");
-      setRecipientName("");
-      setAmountDisbursed("");
-      setPaymentReference("");
-      setDisbursementNotes("");
-      setEvidenceFile(null);
-
-      // Refresh data
+      setDisburseSuccess("External disbursement recorded. CampusAid did not execute a transfer.");
+      setSavedDisbursement(null);
+      setSelectedCampaignId(""); setRecipientType("school"); setRecipientName("");
+      setAmountDisbursed(""); setPaymentReference(""); setDisbursementNotes(""); setEvidenceFile(null);
+      setRecipientConfirmed(false); setRecipientVerification(""); setPaymentDate(new Date().toISOString().slice(0,16));
       await fetchDisbursementsData();
       await fetchDashboard();
-
-      setTimeout(() => {
-        setShowLogModal(false);
-        setDisburseSuccess("");
-      }, 2500);
+      setShowLogModal(false);
+      toast.success("External disbursement record saved.");
     } catch (err) {
-      setDisburseError(err.message || "Failed to log disbursement record.");
+      setDisburseError(err.message);
+      await fetchDisbursementsData();
     } finally {
       setSubmittingDisbursement(false);
     }
@@ -200,7 +211,7 @@ export const AdminDashboard = () => {
   const viewDisbursementEvidence = async (disbursementId) => {
     try {
       const access = await api.get(`/admin/disbursements/${disbursementId}/evidence/access`);
-      window.open(access.url.startsWith('http') ? access.url : `${API_URL}${access.url}`, '_blank', 'noopener,noreferrer');
+      await api.openPrivateFile(access.url);
     } catch (err) {
       toast.error("Unable to open disbursement evidence: " + err.message);
     }
@@ -212,24 +223,29 @@ export const AdminDashboard = () => {
       case 'hostel': return 'Accommodation / Hostel Direct';
       case 'hospital': return 'Hospital / Medical bill Direct';
       case 'vendor': return 'Service Vendor / Bookstore Direct';
-      case 'student_exception': return 'Direct Cash exception (Student Account)';
+      case 'transport': return 'Accessible Transport Provider';
+      case 'institutional_service': return 'University Department / Approved Institutional Service';
+      case 'student_exception': return 'Historical Student Exception — not available for new payments';
       default: return type;
     }
   };
 
   if (loading) {
     return (
-      <div className="text-center py-12">
-        <div className="inline-block animate-spin rounded-full h-8 w-8 border-4 border-blue-500 border-t-transparent mb-2"></div>
-        <p className="text-sm text-slate-500">Loading admin panel...</p>
-      </div>
+      <ContentSkeleton variant="dashboard" message="Loading admin panel" />
     );
   }
 
   const { stats, recent_requests } = data;
 
-  // Filter completed or reached target campaigns for logging dropdown
-  const reachedCampaigns = allCampaigns.filter(c => c.campaign_status === "funded" || c.campaign_status === "closed" || c.amount_raised >= c.amount_needed);
+  const availableFor = campaign => cents(campaign.amount_raised) - disbursements
+    .filter(d => d.request_id === campaign.request_id && ['pending', 'disbursed'].includes(d.disbursement_status))
+    .reduce((sum, d) => sum + cents(d.amount_disbursed), 0n);
+  // Preserve the API's active/funded payout rule; show only unspent verified funds.
+  const reachedCampaigns = allCampaigns.filter(c => c.request_id === savedDisbursement?.request_id || (
+    c.application_status === 'approved' && ['active', 'funded'].includes(c.campaign_status) &&
+    cents(c.amount_raised) > disbursements.filter(d => d.request_id === c.request_id && ['pending', 'disbursed'].includes(d.disbursement_status)).reduce((sum, d) => sum + cents(d.amount_disbursed), 0n)
+  ));
 
   return (
     <div className="space-y-8 animate-fade-in">
@@ -258,7 +274,7 @@ export const AdminDashboard = () => {
         <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between transition-colors duration-300">
           <div className="space-y-1">
             <p className="text-xs text-slate-500 dark:text-slate-400 font-semibold">Total Verified Donations</p>
-            <p className="text-2xl font-black text-slate-800 dark:text-slate-100">₦{stats.total_donations_sum.toLocaleString()}</p>
+            <p className="text-2xl font-black text-slate-800 dark:text-slate-100">₦{formatMoney(stats.total_donations_sum)}</p>
           </div>
           <div className="p-3 bg-emerald-50 dark:bg-emerald-950/20 text-emerald-600 dark:text-emerald-400 rounded-xl border border-emerald-100 dark:border-emerald-900/30">
             <DollarSign className="h-5 w-5" />
@@ -331,14 +347,14 @@ export const AdminDashboard = () => {
                     </div>
                     <div className="text-right space-y-1.5 shrink-0">
                       <span className={`px-2 py-0.5 text-[9px] font-bold rounded uppercase tracking-wider ${
-                        r.application_status === 'approved' && r.campaign_status === 'active' ? 'bg-emerald-50 dark:bg-emerald-955/20 text-emerald-700 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-900/30' :
-                        r.application_status === 'rejected' ? 'bg-red-50 dark:bg-red-955/20 text-red-700 dark:text-red-400 border border-red-100 dark:border-red-900/30' :
-                        ['funded', 'closed'].includes(r.campaign_status) ? 'bg-blue-50 dark:bg-blue-955/20 text-blue-700 dark:text-blue-400 border border-blue-100 dark:border-blue-900/30' :
-                        'bg-amber-50 dark:bg-amber-955/20 text-amber-700 dark:text-amber-400 border border-amber-100 dark:border-amber-900/30'
+                        r.application_status === 'approved' && r.campaign_status === 'active' ? 'bg-emerald-50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-900/30' :
+                        r.application_status === 'rejected' ? 'bg-red-50 dark:bg-red-950/20 text-red-700 dark:text-red-400 border border-red-100 dark:border-red-900/30' :
+                        ['funded', 'closed'].includes(r.campaign_status) ? 'bg-blue-50 dark:bg-blue-950/20 text-blue-700 dark:text-blue-400 border border-blue-100 dark:border-blue-900/30' :
+                        'bg-amber-50 dark:bg-amber-950/20 text-amber-700 dark:text-amber-400 border border-amber-100 dark:border-amber-900/30'
                       }`}>
                         {r.application_status === 'approved' ? r.campaign_status : r.application_status}
                       </span>
-                      <p className="font-bold text-slate-800 dark:text-slate-100 text-[11px]">₦{r.amount_needed.toLocaleString()}</p>
+                      <p className="font-bold text-slate-800 dark:text-slate-100 text-[11px]">₦{formatMoney(r.amount_needed)}</p>
                     </div>
                   </div>
                 ))}
@@ -349,7 +365,7 @@ export const AdminDashboard = () => {
           {/* System Settings: Administration Payment Accounts */}
           <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4 transition-colors duration-300 lg:sticky lg:top-24 lg:self-start">
             <div className="border-b border-slate-100 dark:border-slate-800 pb-3">
-              <h4 className="font-bold text-slate-800 dark:text-slate-100 text-sm flex items-center gap-2">
+              <h4 id="payment-dialog-title" className="font-bold text-slate-800 dark:text-slate-100 text-sm flex items-center gap-2">
                 <Landmark className="h-4.5 w-4.5 text-blue-600 dark:text-blue-400" />
                 General Trust Account Settings
               </h4>
@@ -358,25 +374,25 @@ export const AdminDashboard = () => {
 
             {!isSuperAdmin && (
               <div className="p-3 bg-amber-50 dark:bg-amber-950/20 text-amber-800 dark:text-amber-400 text-[10px] font-semibold border border-amber-200 dark:border-amber-900/40 rounded-xl">
-                Only super admins can edit these payment details. Normal admins can view them for reference.
+                Only Platform Administrators can edit these payment details. Normal admins can view them for reference.
               </div>
             )}
 
             {successMsg && (
-              <div className="p-3 bg-emerald-50 dark:bg-emerald-955/20 text-emerald-800 dark:text-emerald-400 text-[10px] font-semibold border border-emerald-300 dark:border-emerald-900/30 rounded-xl">
+              <div className="p-3 bg-emerald-50 dark:bg-emerald-950/20 text-emerald-800 dark:text-emerald-400 text-[10px] font-semibold border border-emerald-300 dark:border-emerald-900/30 rounded-xl">
                 {successMsg}
               </div>
             )}
             {errorMsg && (
-              <div className="p-3 bg-red-50 dark:bg-red-955/20 text-red-800 dark:text-red-400 text-[10px] font-semibold border border-red-200 dark:border-red-900/30 rounded-xl">
+              <div className="p-3 bg-red-50 dark:bg-red-950/20 text-red-800 dark:text-red-400 text-[10px] font-semibold border border-red-200 dark:border-red-900/30 rounded-xl">
                 {errorMsg}
               </div>
             )}
 
             <form onSubmit={handleSaveAccount} className="space-y-3.5">
               <div className="space-y-1.5">
-                <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase">Bank Name</label>
-                <input
+                <label htmlFor="admin-field-1" className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase">Bank Name</label>
+                <input id="admin-field-1" aria-label="Bank Name"
                   type="text"
                   placeholder="e.g. Campus Trust Bank"
                   value={bankName}
@@ -388,8 +404,8 @@ export const AdminDashboard = () => {
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase">Account Name</label>
-                <input
+                <label htmlFor="admin-field-2" className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase">Account Name</label>
+                <input id="admin-field-2" aria-label="Account Name"
                   type="text"
                   placeholder="e.g. CampusAid Welfare Fund"
                   value={accountName}
@@ -401,8 +417,8 @@ export const AdminDashboard = () => {
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase">Account Number</label>
-                <input
+                <label htmlFor="admin-field-3" className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase">Account Number</label>
+                <input id="admin-field-3" aria-label="Account Number"
                   type="text"
                   placeholder="e.g. 1012345678"
                   value={accountNumber}
@@ -414,8 +430,8 @@ export const AdminDashboard = () => {
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase">Instructions for Donors</label>
-                <textarea
+                <label htmlFor="admin-field-4" className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase">Instructions for Donors</label>
+                <textarea id="admin-field-4" aria-label="Instructions for Donors"
                   placeholder="Kindly specify reference ID in transfer..."
                   value={paymentInstruction}
                   onChange={(e) => setPaymentInstruction(e.target.value)}
@@ -460,14 +476,11 @@ export const AdminDashboard = () => {
           </div>
 
           {loadingDisbursements ? (
-            <div className="text-center py-12">
-              <div className="inline-block animate-spin rounded-full h-8 w-8 border-4 border-blue-500 border-t-transparent mb-2"></div>
-              <p className="text-sm text-slate-500 dark:text-slate-400">Loading disbursements history...</p>
-            </div>
+            <ContentSkeleton variant="dashboard" message="Loading disbursements history" />
           ) : disbursements.length === 0 ? (
             <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm p-12 text-center rounded-2xl max-w-md mx-auto space-y-3 transition-colors duration-300">
               <Landmark className="h-12 w-12 text-slate-400 dark:text-slate-600 mx-auto" />
-              <h4 className="font-bold text-slate-700 dark:text-slate-350">No Disbursements Yet</h4>
+              <h4 className="font-bold text-slate-700 dark:text-slate-300">No Disbursements Yet</h4>
               <p className="text-xs text-slate-500 dark:text-slate-450">Fundraising disbursements will show up here once processed.</p>
             </div>
           ) : (
@@ -499,10 +512,11 @@ export const AdminDashboard = () => {
                             <div className="space-y-0.5">
                               <span className="font-bold text-slate-800 dark:text-slate-100">{dis.recipient_name}</span>
                               <p className="text-[9px] text-blue-600 dark:text-blue-400 font-semibold">{getRecipientTypeLabel(dis.recipient_type)}</p>
+                              {dis.approved_purpose && <details className="text-xs mt-2 max-w-xs whitespace-normal break-words"><summary className="cursor-pointer underline">Purpose and recipient verification</summary><p>Approved purpose: {dis.approved_purpose}</p><p>Payment reason: {dis.payment_reason}</p><p>Recipient verification: {dis.recipient_verification}</p><p>Evidence records an external payment, not independently confirmed settlement.</p></details>}
                             </div>
                           </td>
-                          <td className="p-4 font-extrabold text-slate-800 dark:text-slate-100 font-mono">₦{dis.amount_disbursed.toLocaleString()}</td>
-                          <td className="p-4 font-mono text-slate-500 dark:text-slate-400">{dis.payment_reference}</td>
+                          <td className="p-4 font-extrabold text-slate-800 dark:text-slate-100 font-mono">₦{formatMoney(dis.amount_disbursed)}</td>
+                          <td className="p-4 font-mono text-slate-500 dark:text-slate-400">{dis.payment_reference}<p className="mt-1">Status: {dis.disbursement_status === "pending" ? "Awaiting evidence — funds reserved" : dis.disbursement_status}</p></td>
                           <td className="p-4 text-slate-500 dark:text-slate-400">{new Date(dis.disbursed_at).toLocaleDateString()}</td>
                           <td className="p-4 text-right">
                             {dis.evidence_access_available ? (
@@ -527,13 +541,13 @@ export const AdminDashboard = () => {
                                   }}
                                   className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
                                 />
-                                <button className="inline-flex items-center gap-1 px-3 py-1.5 bg-slate-50 dark:bg-slate-950/40 border border-slate-200 dark:border-slate-800 text-slate-655 dark:text-slate-350 rounded-lg font-bold hover:bg-slate-100 dark:hover:bg-slate-900 transition-all text-[11px]">
+                                <button className="inline-flex items-center gap-1 px-3 py-1.5 bg-slate-50 dark:bg-slate-950/40 border border-slate-200 dark:border-slate-800 text-slate-655 dark:text-slate-300 rounded-lg font-bold hover:bg-slate-100 dark:hover:bg-slate-900 transition-all text-[11px]">
                                   <Upload className="h-3 w-3" />
                                   Attach Receipt
                                 </button>
                               </div>
                             ) : (
-                              <span className="text-[10px] text-slate-400">Super admin only</span>
+                              <span className="text-[10px] text-slate-400">Platform Administrator only</span>
                             )}
                           </td>
                         </tr>
@@ -549,14 +563,14 @@ export const AdminDashboard = () => {
 
       {/* DISBURSEMENT LOGGING MODAL */}
       {showLogModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm">
+        <dialog ref={paymentDialog} aria-labelledby="payment-dialog-title" onCancel={() => setShowLogModal(false)} className="fixed inset-0 z-50 m-0 w-full max-w-none h-full max-h-none overflow-y-auto flex items-start sm:items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm text-slate-900 dark:text-slate-100">
           <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl max-w-lg w-full space-y-4 transition-colors duration-300">
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
               <h4 className="font-bold text-slate-800 dark:text-slate-100 text-sm flex items-center gap-2">
                 <Landmark className="h-5 w-5 text-blue-600" />
                 Log Campaign Disbursement
               </h4>
-              <button
+              <button aria-label="Close disbursement dialog"
                 onClick={() => {
                   setShowLogModal(false);
                   setDisburseError("");
@@ -569,37 +583,42 @@ export const AdminDashboard = () => {
             </div>
 
             {disburseSuccess && (
-              <div className="p-3 bg-emerald-50 dark:bg-emerald-955/20 text-emerald-800 dark:text-emerald-400 text-[11px] font-semibold border border-emerald-300 dark:border-emerald-900/30 rounded-xl flex items-center gap-2 animate-fade-in">
+              <div role="status" className="p-3 bg-emerald-50 dark:bg-emerald-950/20 text-emerald-800 dark:text-emerald-400 text-[11px] font-semibold border border-emerald-300 dark:border-emerald-900/30 rounded-xl flex items-center gap-2 animate-fade-in">
                 <CheckCircle className="h-4 w-4 text-emerald-500 shrink-0" />
                 {disburseSuccess}
               </div>
             )}
 
             {disburseError && (
-              <div className="p-3 bg-red-50 dark:bg-red-955/20 text-red-800 dark:text-red-400 text-[11px] font-semibold border border-red-200 dark:border-red-900/30 rounded-xl flex items-center gap-2">
+              <div role="alert" className="p-3 bg-red-50 dark:bg-red-950/20 text-red-800 dark:text-red-400 text-[11px] font-semibold border border-red-200 dark:border-red-900/30 rounded-xl flex items-center gap-2">
                 <AlertCircle className="h-4 w-4 text-red-500 shrink-0" />
                 {disburseError}
               </div>
             )}
 
+            {savedDisbursement && <p role="status" className="text-sm p-3 border rounded-xl">
+              Disbursement #{savedDisbursement.disbursement_id} is already saved. Retry its evidence here; do not record the payment again. The existing row also offers evidence upload.
+            </p>}
             <form onSubmit={handleLogDisbursementSubmit} className="space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 
                 {/* Select Campaign */}
                 <div className="space-y-1.5 md:col-span-2">
-                  <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase">Select Target Campaign</label>
-                  <select
-                    value={selectedCampaignId}
+                  <label htmlFor="admin-field-5" className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase">Select Target Campaign</label>
+                  <select id="admin-field-5" aria-label="Select Target Campaign"
+                    value={selectedCampaignId} disabled={!!savedDisbursement}
                     onChange={(e) => {
                       setSelectedCampaignId(e.target.value);
                       const campaign = allCampaigns.find(c => c.request_id === parseInt(e.target.value));
                       if (campaign) {
-                        setAmountDisbursed(campaign.amount_raised.toString());
+                        setAmountDisbursed(formatMoney(availableFor(campaign)).replaceAll(',', ''));
                         // Autofill recipient depending on purpose
                         if (campaign.purpose.toLowerCase().includes("tuition")) {
                           setRecipientType("school");
                         } else if (campaign.purpose.toLowerCase().includes("hostel") || campaign.purpose.toLowerCase().includes("accommodation")) {
                           setRecipientType("hostel");
+                        } else if (campaign.purpose.toLowerCase().includes("transport")) {
+                          setRecipientType("transport");
                         } else if (campaign.purpose.toLowerCase().includes("medical")) {
                           setRecipientType("hospital");
                         } else {
@@ -610,10 +629,10 @@ export const AdminDashboard = () => {
                     className="w-full px-3.5 py-2 bg-slate-50 dark:bg-slate-950/40 border border-slate-200 dark:border-slate-800 rounded-xl text-xs focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/25 dark:text-slate-100 dark:focus:border-blue-500 transition-all cursor-pointer font-semibold"
                     required
                   >
-                    <option value="">-- Choose Fully Funded Campaign --</option>
+                    <option value="">-- Choose Eligible Campaign --</option>
                     {reachedCampaigns.map((c) => (
                       <option key={c.request_id} value={c.request_id}>
-                        {c.title} (Raised: ₦{c.amount_raised.toLocaleString()})
+                        {c.title} (Raised: ₦{formatMoney(c.amount_raised)})
                       </option>
                     ))}
                   </select>
@@ -621,9 +640,9 @@ export const AdminDashboard = () => {
 
                 {/* Recipient Type */}
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase">Recipient Type</label>
-                  <select
-                    value={recipientType}
+                  <label htmlFor="admin-field-6" className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase">Recipient Type</label>
+                  <select id="admin-field-6" aria-label="Recipient Type"
+                    value={recipientType} disabled={!!savedDisbursement}
                     onChange={(e) => setRecipientType(e.target.value)}
                     className="w-full px-3.5 py-2 bg-slate-50 dark:bg-slate-950/40 border border-slate-200 dark:border-slate-800 rounded-xl text-xs focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/25 dark:text-slate-100 dark:focus:border-blue-500 transition-all cursor-pointer font-semibold"
                     required
@@ -632,17 +651,22 @@ export const AdminDashboard = () => {
                     <option value="hostel">Accommodation / Hostel Direct</option>
                     <option value="hospital">Hospital / Medical Bill Direct</option>
                     <option value="vendor">Service Vendor / Bookstore Direct</option>
-                    <option value="student_exception">Student Direct Account (Exception Case)</option>
+                    <option value="transport">Authorized transportation provider</option><option value="institutional_service">Other institutional service provider</option>
                   </select>
                 </div>
 
+                <label className="block text-xs font-semibold" htmlFor="recipient-verification">Recipient verification performed (20–1000 characters; private)
+                  <textarea id="recipient-verification" disabled={!!savedDisbursement} required minLength={20} maxLength={1000} value={recipientVerification} onChange={e=>setRecipientVerification(e.target.value)} className="w-full p-3 border rounded-xl bg-white dark:bg-slate-950" placeholder="For example: verified supplier invoice and institutional vendor identity against the approved request." />
+                </label>
+                <label className="flex gap-2 text-xs"><input type="checkbox" checked={recipientConfirmed} disabled={!!savedDisbursement} required onChange={e=>setRecipientConfirmed(e.target.checked)} />I confirm this verified institutional/provider recipient is not a student and this payment directly serves the selected approved support request.</label>
+                <label className="block text-xs" htmlFor="external-payment-date">Actual external payment date and time (UTC)<input id="external-payment-date" type="datetime-local" required disabled={!!savedDisbursement} value={paymentDate} onChange={e=>setPaymentDate(e.target.value)} className="block p-3 border rounded-xl bg-white dark:bg-slate-950" /></label>
                 {/* Recipient Name */}
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase">Recipient Name</label>
-                  <input
+                  <label htmlFor="admin-field-7" className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase">Recipient Name</label>
+                  <input id="admin-field-7" aria-label="Recipient Name"
                     type="text"
                     placeholder="e.g. University Registry, Block B Hostel Manager"
-                    value={recipientName}
+                    value={recipientName} disabled={!!savedDisbursement}
                     onChange={(e) => setRecipientName(e.target.value)}
                     className="w-full px-3.5 py-2 bg-slate-50 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 rounded-xl text-xs focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/25 dark:text-slate-100 dark:focus:border-blue-500 transition-all font-semibold"
                     required
@@ -651,11 +675,11 @@ export const AdminDashboard = () => {
 
                 {/* Amount Disbursed */}
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase">Amount Disbursed (₦)</label>
-                  <input
-                    type="number"
+                  <label htmlFor="admin-field-8" className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase">Amount Disbursed (₦)</label>
+                  <input id="admin-field-8" aria-label="Amount Disbursed (₦)"
+                    type="number" min="0.01" max="9999999999.99" step="0.01"
                     placeholder="Amount logged"
-                    value={amountDisbursed}
+                    value={amountDisbursed} disabled={!!savedDisbursement}
                     onChange={(e) => setAmountDisbursed(e.target.value)}
                     className="w-full px-3.5 py-2 bg-slate-50 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 rounded-xl text-xs focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/25 dark:text-slate-100 dark:focus:border-blue-500 transition-all font-semibold"
                     required
@@ -664,11 +688,11 @@ export const AdminDashboard = () => {
 
                 {/* Payment Reference */}
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase">Payment Reference / Bank ID</label>
-                  <input
+                  <label htmlFor="admin-field-9" className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase">Payment Reference / Bank ID</label>
+                  <input id="admin-field-9" aria-label="Payment Reference / Bank ID"
                     type="text"
                     placeholder="e.g. TX-90281-DISB"
-                    value={paymentReference}
+                    value={paymentReference} disabled={!!savedDisbursement}
                     onChange={(e) => setPaymentReference(e.target.value)}
                     className="w-full px-3.5 py-2 bg-slate-50 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 rounded-xl text-xs focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/25 dark:text-slate-100 dark:focus:border-blue-500 transition-all font-semibold"
                     required
@@ -677,8 +701,8 @@ export const AdminDashboard = () => {
 
                 {/* Evidence File */}
                 <div className="space-y-1.5 md:col-span-2">
-                  <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase">Upload Receipt Evidence (Optional)</label>
-                  <input
+                  <label htmlFor="admin-field-10" className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase">Upload Receipt Evidence (Required)</label>
+                  <input id="admin-field-10" aria-label="Upload Receipt Evidence (Required)"
                     type="file"
                     accept=".pdf,.png,.jpg,.jpeg"
                     onChange={(e) => {
@@ -692,10 +716,11 @@ export const AdminDashboard = () => {
 
                 {/* Notes */}
                 <div className="space-y-1.5 md:col-span-2">
-                  <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase">Disbursement Notes</label>
-                  <textarea
-                    placeholder="Additional context or notes regarding this payment record..."
-                    value={disbursementNotes}
+                  <label htmlFor="admin-field-11" className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase">Payment purpose and justification (20–1000 characters)</label>
+                  <textarea id="admin-field-11" aria-label="Payment purpose and justification"
+                    required minLength={20} maxLength={1000}
+                    placeholder="Explain how this payment directly meets the approved support request. Unrelated expenses and direct student payments are prohibited."
+                    value={disbursementNotes} disabled={!!savedDisbursement}
                     onChange={(e) => setDisbursementNotes(e.target.value)}
                     rows={2}
                     className="w-full px-3.5 py-2 bg-slate-50 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 rounded-xl text-xs focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/25 dark:text-slate-100 dark:focus:border-blue-500 transition-all font-medium"
@@ -703,7 +728,7 @@ export const AdminDashboard = () => {
                 </div>
               </div>
 
-              <div className="flex justify-end gap-2.5 pt-4 border-t border-slate-100 dark:border-slate-800">
+              <div className="flex flex-col sm:flex-row justify-end gap-2.5 pt-4 border-t border-slate-100 dark:border-slate-800">
                 <button
                   type="button"
                   onClick={() => {
@@ -711,7 +736,7 @@ export const AdminDashboard = () => {
                     setDisburseError("");
                     setDisburseSuccess("");
                   }}
-                  className="px-4.5 py-2 bg-slate-100 dark:bg-slate-950 hover:bg-slate-200 dark:hover:bg-slate-900 text-slate-700 dark:text-slate-350 rounded-xl text-xs font-bold transition-all border border-slate-200/80 dark:border-slate-800"
+                  className="px-4.5 py-2 bg-slate-100 dark:bg-slate-950 hover:bg-slate-200 dark:hover:bg-slate-900 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-bold transition-all border border-slate-200/80 dark:border-slate-800"
                 >
                   Cancel
                 </button>
@@ -721,12 +746,12 @@ export const AdminDashboard = () => {
                   className="px-4.5 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-blue-500/10 flex items-center gap-1.5 cursor-pointer"
                 >
                   <Save className="h-4 w-4" />
-                  {submittingDisbursement ? "Logging..." : "Confirm & Disburse"}
+                  {submittingDisbursement ? "Saving..." : savedDisbursement ? "Retry Evidence / Finish" : "Record External Disbursement"}
                 </button>
               </div>
             </form>
           </div>
-        </div>
+        </dialog>
       )}
     </div>
   );

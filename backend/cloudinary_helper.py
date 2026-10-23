@@ -3,6 +3,16 @@ import cloudinary
 import cloudinary.uploader
 import cloudinary.utils
 from fastapi import UploadFile
+from fastapi.responses import JSONResponse
+from .local_storage import storage_backend
+
+
+class PrivateAccessResponse(JSONResponse):
+    """Never cache an authenticated response containing a temporary bearer URL."""
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.headers["Cache-Control"] = "no-store, private"
+        self.headers["Pragma"] = "no-cache"
 
 # Configure Cloudinary
 cloudinary.config(
@@ -13,6 +23,9 @@ cloudinary.config(
 )
 
 def upload_to_cloudinary(file: UploadFile, folder: str = "campusaid") -> str:
+    if storage_backend()=="local":
+        from fastapi import HTTPException
+        raise HTTPException(503,"Public Cloudinary uploads are disabled in local-storage mode")
     cloudinary_folder = f"CampusAid/{folder}" if folder else "CampusAid"
     result = cloudinary.uploader.upload(
         file.file,
@@ -24,6 +37,9 @@ def upload_to_cloudinary(file: UploadFile, folder: str = "campusaid") -> str:
 
 def upload_private_document(file: UploadFile, folder: str) -> dict:
     """Upload sensitive evidence as an authenticated asset, not a public URL."""
+    if storage_backend()=="local":
+        from .local_storage import upload
+        return upload(file)
     cloudinary_folder = f"CampusAid/{folder}"
     result = cloudinary.uploader.upload(
         file.file,
@@ -49,6 +65,16 @@ def create_private_download_url_from_fields(
 ) -> tuple[str, int]:
     """Generate a short-lived URL for an authenticated Cloudinary asset."""
     import time
+
+    if storage_backend()=="local":
+        if storage_resource_type!="local":
+            from fastapi import HTTPException
+            raise HTTPException(503,"This historical file belongs to another storage provider; no automatic fallback is permitted")
+        from .local_storage import download_ticket
+        return download_ticket(storage_key,expires_in_seconds)
+    if storage_resource_type=="local":
+        from fastapi import HTTPException
+        raise HTTPException(503,"Local evidence cannot be opened using Cloudinary")
 
     expires_at = int(time.time()) + expires_in_seconds
     url = cloudinary.utils.private_download_url(

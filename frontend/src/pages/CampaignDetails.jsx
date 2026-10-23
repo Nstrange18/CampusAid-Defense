@@ -1,3 +1,4 @@
+import { ContentSkeleton } from '../components/Loading';
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { api } from '../api';
@@ -26,10 +27,7 @@ export const CampaignDetails = () => {
 
   if (loading) {
     return (
-      <div className="text-center py-12">
-        <div className="inline-block animate-spin rounded-full h-8 w-8 border-4 border-blue-500 border-t-transparent mb-2"></div>
-        <p className="text-sm text-slate-500">Loading campaign details...</p>
-      </div>
+      <ContentSkeleton variant="form" message="Loading campaign details" />
     );
   }
 
@@ -53,6 +51,7 @@ export const CampaignDetails = () => {
     <div className="space-y-6 animate-fade-in">
       <div className="flex items-center gap-3">
         <button
+          aria-label="Back to campaigns"
           onClick={() => navigate('/campaigns')}
           className="p-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-all border border-slate-200 dark:border-slate-800"
         >

@@ -1,0 +1,328 @@
+{
+  "results": [
+    {
+      "badgeChecks": [
+        {
+          "ratio": 8.79,
+          "required": 4.5,
+          "text": "funded"
+        }
+      ],
+      "bodyOverflow": false,
+      "lowContrast": [],
+      "mainOverflow": false,
+      "measured": 40,
+      "skippedImages": 0,
+      "theme": "light",
+      "unnamed": [],
+      "unnamedButtons": [],
+      "url": "/admin/dashboard",
+      "width": 360
+    },
+    {
+      "badgeChecks": [
+        {
+          "ratio": 6.06,
+          "required": 4.5,
+          "text": "funded"
+        }
+      ],
+      "bodyOverflow": false,
+      "lowContrast": [],
+      "mainOverflow": false,
+      "measured": 40,
+      "skippedImages": 0,
+      "theme": "dark",
+      "unnamed": [],
+      "unnamedButtons": [],
+      "url": "/admin/dashboard",
+      "width": 360
+    },
+    {
+      "badgeChecks": [
+        {
+          "ratio": 8.79,
+          "required": 4.5,
+          "text": "funded"
+        }
+      ],
+      "bodyOverflow": false,
+      "lowContrast": [],
+      "mainOverflow": false,
+      "measured": 40,
+      "skippedImages": 0,
+      "theme": "light",
+      "unnamed": [],
+      "unnamedButtons": [],
+      "url": "/admin/dashboard",
+      "width": 768
+    },
+    {
+      "badgeChecks": [
+        {
+          "ratio": 6.06,
+          "required": 4.5,
+          "text": "funded"
+        }
+      ],
+      "bodyOverflow": false,
+      "lowContrast": [],
+      "mainOverflow": false,
+      "measured": 40,
+      "skippedImages": 0,
+      "theme": "dark",
+      "unnamed": [],
+      "unnamedButtons": [],
+      "url": "/admin/dashboard",
+      "width": 768
+    },
+    {
+      "badgeChecks": [
+        {
+          "ratio": 8.79,
+          "required": 4.5,
+          "text": "funded"
+        }
+      ],
+      "bodyOverflow": false,
+      "lowContrast": [],
+      "mainOverflow": false,
+      "measured": 55,
+      "skippedImages": 0,
+      "theme": "light",
+      "unnamed": [],
+      "unnamedButtons": [],
+      "url": "/admin/dashboard",
+      "width": 1280
+    },
+    {
+      "badgeChecks": [
+        {
+          "ratio": 6.06,
+          "required": 4.5,
+          "text": "funded"
+        }
+      ],
+      "bodyOverflow": false,
+      "lowContrast": [],
+      "mainOverflow": false,
+      "measured": 55,
+      "skippedImages": 0,
+      "theme": "dark",
+      "unnamed": [],
+      "unnamedButtons": [],
+      "url": "/admin/dashboard",
+      "width": 1280
+    },
+    {
+      "badgeChecks": [],
+      "bodyOverflow": false,
+      "lowContrast": [
+        {
+          "bg": [
+            255,
+            253,
+            248
+          ],
+          "class": "font-bold text-emerald-600 dark:text-emerald-400",
+          "color": "oklch(0.596 0.145 163.225)",
+          "ratio": 3.59,
+          "required": 4.5,
+          "text": "₦ 150"
+        }
+      ],
+      "mainOverflow": false,
+      "measured": 35,
+      "skippedImages": 0,
+      "theme": "light",
+      "unnamed": [],
+      "unnamedButtons": [],
+      "url": "/campaigns/3",
+      "width": 360
+    },
+    {
+      "badgeChecks": [],
+      "bodyOverflow": false,
+      "lowContrast": [
+        {
+          "bg": [
+            18,
+            47,
+            43
+          ],
+          "class": "p-3 bg-emerald-50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-450 text-xs font-bold rounded-xl border border-emerald-100 dark:border-emerald-900/30 text-center",
+          "color": "oklch(0.508 0.118 165.612)",
+          "ratio": 2.68,
+          "required": 4.5,
+          "text": "Campaign funded! The target has been reached."
+        },
+        {
+          "bg": [
+            23,
+            47,
+            45
+          ],
+          "class": "text-xs font-bold text-slate-700 dark:text-slate-350 uppercase tracking-wider flex items-center gap-1.5",
+          "color": "rgb(52, 78, 75)",
+          "ratio": 1.58,
+          "required": 4.5,
+          "text": "Campus Verification Guard"
+        }
+      ],
+      "mainOverflow": false,
+      "measured": 35,
+      "skippedImages": 0,
+      "theme": "dark",
+      "unnamed": [],
+      "unnamedButtons": [],
+      "url": "/campaigns/3",
+      "width": 360
+    },
+    {
+      "badgeChecks": [],
+      "bodyOverflow": false,
+      "lowContrast": [
+        {
+          "bg": [
+            255,
+            253,
+            248
+          ],
+          "class": "font-bold text-emerald-600 dark:text-emerald-400",
+          "color": "oklch(0.596 0.145 163.225)",
+          "ratio": 3.59,
+          "required": 4.5,
+          "text": "₦ 150"
+        }
+      ],
+      "mainOverflow": false,
+      "measured": 35,
+      "skippedImages": 0,
+      "theme": "light",
+      "unnamed": [],
+      "unnamedButtons": [],
+      "url": "/campaigns/3",
+      "width": 768
+    },
+    {
+      "badgeChecks": [],
+      "bodyOverflow": false,
+      "lowContrast": [
+        {
+          "bg": [
+            18,
+            47,
+            43
+          ],
+          "class": "p-3 bg-emerald-50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-450 text-xs font-bold rounded-xl border border-emerald-100 dark:border-emerald-900/30 text-center",
+          "color": "oklch(0.508 0.118 165.612)",
+          "ratio": 2.68,
+          "required": 4.5,
+          "text": "Campaign funded! The target has been reached."
+        },
+        {
+          "bg": [
+            23,
+            47,
+            45
+          ],
+          "class": "text-xs font-bold text-slate-700 dark:text-slate-350 uppercase tracking-wider flex items-center gap-1.5",
+          "color": "rgb(52, 78, 75)",
+          "ratio": 1.58,
+          "required": 4.5,
+          "text": "Campus Verification Guard"
+        }
+      ],
+      "mainOverflow": false,
+      "measured": 35,
+      "skippedImages": 0,
+      "theme": "dark",
+      "unnamed": [],
+      "unnamedButtons": [],
+      "url": "/campaigns/3",
+      "width": 768
+    },
+    {
+      "badgeChecks": [],
+      "bodyOverflow": false,
+      "lowContrast": [
+        {
+          "bg": [
+            255,
+            253,
+            248
+          ],
+          "class": "font-bold text-emerald-600 dark:text-emerald-400",
+          "color": "oklch(0.596 0.145 163.225)",
+          "ratio": 3.59,
+          "required": 4.5,
+          "text": "₦ 150"
+        }
+      ],
+      "mainOverflow": false,
+      "measured": 47,
+      "skippedImages": 0,
+      "theme": "light",
+      "unnamed": [],
+      "unnamedButtons": [],
+      "url": "/campaigns/3",
+      "width": 1280
+    },
+    {
+      "badgeChecks": [],
+      "bodyOverflow": false,
+      "lowContrast": [
+        {
+          "bg": [
+            18,
+            47,
+            43
+          ],
+          "class": "p-3 bg-emerald-50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-450 text-xs font-bold rounded-xl border border-emerald-100 dark:border-emerald-900/30 text-center",
+          "color": "oklch(0.508 0.118 165.612)",
+          "ratio": 2.68,
+          "required": 4.5,
+          "text": "Campaign funded! The target has been reached."
+        },
+        {
+          "bg": [
+            23,
+            47,
+            45
+          ],
+          "class": "text-xs font-bold text-slate-700 dark:text-slate-350 uppercase tracking-wider flex items-center gap-1.5",
+          "color": "rgb(52, 78, 75)",
+          "ratio": 1.58,
+          "required": 4.5,
+          "text": "Campus Verification Guard"
+        }
+      ],
+      "mainOverflow": false,
+      "measured": 47,
+      "skippedImages": 0,
+      "theme": "dark",
+      "unnamed": [],
+      "unnamedButtons": [],
+      "url": "/campaigns/3",
+      "width": 1280
+    }
+  ],
+  "backButtonKeyboardNavigation": true,
+  "scope": "Original three funded-badge contrast failures and one unnamed back button only",
+  "summary": {
+    "requestedCorrections": "PASS",
+    "darkBadgeContrast": 6.06,
+    "lightBadgeContrast": 8.79,
+    "viewports": [
+      360,
+      768,
+      1280
+    ],
+    "backButtonKeyboardNavigation": true,
+    "additionalCampaignDetailContrastObservations": 9,
+    "additionalDistinctContrastPatterns": 3,
+    "screenReader": "UNVERIFIED",
+    "browserCsvSave": "UNVERIFIED",
+    "realPrivateStorage": "UNVERIFIED"
+  }
+}

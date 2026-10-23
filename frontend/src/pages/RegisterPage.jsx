@@ -150,7 +150,7 @@ const registerSchema = z.object({
   fullName: z.string().min(2, "Full name must be at least 2 characters"),
   email: z.string().min(1, "Email is required").email("Invalid email address"),
   phoneNumber: z.string().min(10, "Phone number must be at least 10 digits"),
-  password: z.string().min(6, "Password must be at least 6 characters"),
+  password: z.string().min(8, "Password must be at least 8 characters"),
   role: z.enum(["student", "donor"]),
   
   // Student specific
@@ -281,7 +281,7 @@ export const RegisterPage = () => {
       {/* Theme toggle switch */}
       <div className="absolute top-4 right-4">
         <button
-          onClick={toggleTheme}
+          aria-label="Toggle color theme" onClick={toggleTheme}
           className="p-2.5 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 rounded-xl shadow-md border border-slate-200 dark:border-slate-800 transition-all transform active:scale-95 duration-300"
         >
           {theme === 'light' ? <Moon className="h-5 w-5" /> : <Sun className="h-5 w-5" />}
@@ -300,7 +300,7 @@ export const RegisterPage = () => {
         </div>
 
         {error && (
-          <div className="p-3 bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/40 text-red-700 dark:text-red-400 text-xs font-semibold rounded-xl text-center animate-fade-in transition-colors duration-300">
+          <div role="alert" className="p-3 bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/40 text-red-700 dark:text-red-400 text-xs font-semibold rounded-xl text-center animate-fade-in transition-colors duration-300">
             {error}
           </div>
         )}
@@ -308,8 +308,8 @@ export const RegisterPage = () => {
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
           {/* Role Selection */}
           <div className="space-y-2">
-            <label className="text-xs font-bold text-slate-600 dark:text-slate-400 transition-colors duration-300">Select Profile Role</label>
-            <div className="grid grid-cols-2 gap-3">
+            <p id="profile-role-label" className="text-xs font-bold text-slate-600 dark:text-slate-400 transition-colors duration-300">Select Profile Role</p>
+            <div role="group" aria-labelledby="profile-role-label" className="grid grid-cols-2 gap-3">
               {[
                 { id: 'student', label: 'Student' },
                 { id: 'donor', label: 'Donor' }
@@ -317,7 +317,7 @@ export const RegisterPage = () => {
                 <button
                   type="button"
                   key={item.id}
-                  onClick={() => setValue("role", item.id)}
+                  aria-pressed={watchedRole === item.id} onClick={() => setValue("role", item.id)}
                   className={`py-3 rounded-xl text-xs font-bold border transition-all transform active:scale-95 duration-200 ${
                     watchedRole === item.id 
                       ? 'bg-blue-600 border-blue-600 text-white shadow-md shadow-blue-500/10' 
@@ -338,7 +338,7 @@ export const RegisterPage = () => {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-600 dark:text-slate-400 transition-colors duration-300">Full Name</label>
+                <label htmlFor="fullName" className="text-xs font-bold text-slate-600 dark:text-slate-400 transition-colors duration-300">Full Name</label>
                 <div className="relative">
                   <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
                     <User className="h-4 w-4" />
@@ -346,7 +346,8 @@ export const RegisterPage = () => {
                   <input
                     type="text"
                     placeholder="John Doe"
-                    {...register("fullName")}
+                    id="fullName" aria-invalid={!!errors.fullName} aria-describedby={errors.fullName ? "fullName-error" : undefined}
+                {...register("fullName")}
                     className={`w-full pl-10 pr-4 py-2.5 bg-white dark:bg-slate-950/40 border rounded-xl text-sm focus:outline-none focus:ring-2 transition-all ${
                       errors.fullName 
                         ? 'border-red-500 focus:ring-red-500/25 focus:border-red-500' 
@@ -355,12 +356,12 @@ export const RegisterPage = () => {
                   />
                 </div>
                 {errors.fullName && (
-                  <p className="text-[10px] text-red-500 font-bold mt-1 animate-fade-in">{errors.fullName.message}</p>
+                  <p id="fullName-error" role="alert" className="text-[10px] text-red-500 font-bold mt-1 animate-fade-in">{errors.fullName.message}</p>
                 )}
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-600 dark:text-slate-400 transition-colors duration-300">Phone Number</label>
+                <label htmlFor="phoneNumber" className="text-xs font-bold text-slate-600 dark:text-slate-400 transition-colors duration-300">Phone Number</label>
                 <div className="relative">
                   <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
                     <Phone className="h-4 w-4" />
@@ -368,7 +369,8 @@ export const RegisterPage = () => {
                   <input
                     type="tel"
                     placeholder="+234..."
-                    {...register("phoneNumber")}
+                    id="phoneNumber" aria-invalid={!!errors.phoneNumber} aria-describedby={errors.phoneNumber ? "phoneNumber-error" : undefined}
+                {...register("phoneNumber")}
                     className={`w-full pl-10 pr-4 py-2.5 bg-white dark:bg-slate-950/40 border rounded-xl text-sm focus:outline-none focus:ring-2 transition-all ${
                       errors.phoneNumber 
                         ? 'border-red-500 focus:ring-red-500/25 focus:border-red-500' 
@@ -377,12 +379,12 @@ export const RegisterPage = () => {
                   />
                 </div>
                 {errors.phoneNumber && (
-                  <p className="text-[10px] text-red-500 font-bold mt-1 animate-fade-in">{errors.phoneNumber.message}</p>
+                  <p id="phoneNumber-error" role="alert" className="text-[10px] text-red-500 font-bold mt-1 animate-fade-in">{errors.phoneNumber.message}</p>
                 )}
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-600 dark:text-slate-400 transition-colors duration-300">Email Address</label>
+                <label htmlFor="email" className="text-xs font-bold text-slate-600 dark:text-slate-400 transition-colors duration-300">Email Address</label>
                 <div className="relative">
                   <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
                     <Mail className="h-4 w-4" />
@@ -390,7 +392,8 @@ export const RegisterPage = () => {
                   <input
                     type="email"
                     placeholder="you@domain.com"
-                    {...register("email")}
+                    id="email" aria-invalid={!!errors.email} aria-describedby={errors.email ? "email-error" : undefined}
+                {...register("email")}
                     className={`w-full pl-10 pr-4 py-2.5 bg-white dark:bg-slate-950/40 border rounded-xl text-sm focus:outline-none focus:ring-2 transition-all ${
                       errors.email 
                         ? 'border-red-500 focus:ring-red-500/25 focus:border-red-500' 
@@ -399,12 +402,12 @@ export const RegisterPage = () => {
                   />
                 </div>
                 {errors.email && (
-                  <p className="text-[10px] text-red-500 font-bold mt-1 animate-fade-in">{errors.email.message}</p>
+                  <p id="email-error" role="alert" className="text-[10px] text-red-500 font-bold mt-1 animate-fade-in">{errors.email.message}</p>
                 )}
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-600 dark:text-slate-400 transition-colors duration-300">Password</label>
+                <label htmlFor="password" className="text-xs font-bold text-slate-600 dark:text-slate-400 transition-colors duration-300">Password</label>
                 <div className="relative">
                   <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
                     <Lock className="h-4 w-4" />
@@ -412,7 +415,8 @@ export const RegisterPage = () => {
                   <input
                     type="password"
                     placeholder="••••••••"
-                    {...register("password")}
+                    id="password" aria-invalid={!!errors.password} aria-describedby={errors.password ? "password-error" : undefined}
+                {...register("password")}
                     className={`w-full pl-10 pr-4 py-2.5 bg-white dark:bg-slate-950/40 border rounded-xl text-sm focus:outline-none focus:ring-2 transition-all ${
                       errors.password 
                         ? 'border-red-500 focus:ring-red-500/25 focus:border-red-500' 
@@ -421,7 +425,7 @@ export const RegisterPage = () => {
                   />
                 </div>
                 {errors.password && (
-                  <p className="text-[10px] text-red-500 font-bold mt-1 animate-fade-in">{errors.password.message}</p>
+                  <p id="password-error" role="alert" className="text-[10px] text-red-500 font-bold mt-1 animate-fade-in">{errors.password.message}</p>
                 )}
               </div>
 
@@ -435,7 +439,7 @@ export const RegisterPage = () => {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-600 dark:text-slate-400">Matric Number</label>
+                  <label htmlFor="matricNumber" className="text-xs font-bold text-slate-600 dark:text-slate-400">Matric Number</label>
                   <div className="relative">
                     <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
                       <GraduationCap className="h-4 w-4" />
@@ -443,7 +447,8 @@ export const RegisterPage = () => {
                     <input
                       type="text"
                       placeholder="20XX/012345"
-                      {...register("matricNumber")}
+                      id="matricNumber" aria-invalid={!!errors.matricNumber} aria-describedby={errors.matricNumber ? "matricNumber-error" : undefined}
+                {...register("matricNumber")}
                       className={`w-full pl-10 pr-4 py-2.5 bg-white dark:bg-slate-950/40 border rounded-xl text-sm focus:outline-none focus:ring-2 transition-all ${
                         errors.matricNumber 
                           ? 'border-red-500 focus:ring-red-500/25 focus:border-red-500' 
@@ -452,19 +457,20 @@ export const RegisterPage = () => {
                     />
                   </div>
                   {errors.matricNumber && (
-                    <p className="text-[10px] text-red-500 font-bold mt-1 animate-fade-in">{errors.matricNumber.message}</p>
+                    <p id="matricNumber-error" role="alert" className="text-[10px] text-red-500 font-bold mt-1 animate-fade-in">{errors.matricNumber.message}</p>
                   )}
                 </div>
 
                 {/* ── Faculty dropdown ── */}
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-600 dark:text-slate-400">Faculty</label>
+                  <label htmlFor="faculty" className="text-xs font-bold text-slate-600 dark:text-slate-400">Faculty</label>
                   <div className="relative">
                     <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
                       <Landmark className="h-4 w-4" />
                     </span>
                     <select
-                      {...register("faculty")}
+                      id="faculty" aria-invalid={!!errors.faculty} aria-describedby={errors.faculty ? "faculty-error" : undefined}
+                {...register("faculty")}
                       onChange={handleFacultyChange}
                       className={selectClassName(errors.faculty)}
                     >
@@ -478,19 +484,20 @@ export const RegisterPage = () => {
                     </span>
                   </div>
                   {errors.faculty && (
-                    <p className="text-[10px] text-red-500 font-bold mt-1 animate-fade-in">{errors.faculty.message}</p>
+                    <p id="faculty-error" role="alert" className="text-[10px] text-red-500 font-bold mt-1 animate-fade-in">{errors.faculty.message}</p>
                   )}
                 </div>
 
                 {/* ── Department dropdown (filtered by faculty) ── */}
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-600 dark:text-slate-400">Department</label>
+                  <label htmlFor="department" className="text-xs font-bold text-slate-600 dark:text-slate-400">Department</label>
                   <div className="relative">
                     <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
                       <BookOpen className="h-4 w-4" />
                     </span>
                     <select
-                      {...register("department")}
+                      id="department" aria-invalid={!!errors.department} aria-describedby={errors.department ? "department-error" : undefined}
+                {...register("department")}
                       disabled={!watchedFaculty}
                       className={`${selectClassName(errors.department)} ${!watchedFaculty ? 'opacity-50 cursor-not-allowed' : ''}`}
                     >
@@ -506,18 +513,19 @@ export const RegisterPage = () => {
                     </span>
                   </div>
                   {errors.department && (
-                    <p className="text-[10px] text-red-500 font-bold mt-1 animate-fade-in">{errors.department.message}</p>
+                    <p id="department-error" role="alert" className="text-[10px] text-red-500 font-bold mt-1 animate-fade-in">{errors.department.message}</p>
                   )}
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-600 dark:text-slate-400">Level</label>
+                  <label htmlFor="level" className="text-xs font-bold text-slate-600 dark:text-slate-400">Level</label>
                   <div className="relative">
                     <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
                       <Layers className="h-4 w-4" />
                     </span>
                     <select
-                      {...register("level")}
+                      id="level" aria-invalid={!!errors.level} aria-describedby={errors.level ? "level-error" : undefined}
+                {...register("level")}
                       className="w-full pl-10 pr-4 py-2.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-xl text-sm focus:ring-2 focus:ring-blue-500/25 focus:border-blue-500 focus:outline-none dark:text-slate-100"
                     >
                       <option>100 Level</option>
@@ -541,9 +549,10 @@ export const RegisterPage = () => {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-600 dark:text-slate-400">Donor Type</label>
+                  <label htmlFor="donorType" className="text-xs font-bold text-slate-600 dark:text-slate-400">Donor Type</label>
                   <select
-                    {...register("donorType")}
+                    id="donorType" aria-invalid={!!errors.donorType} aria-describedby={errors.donorType ? "donorType-error" : undefined}
+                {...register("donorType")}
                     className="w-full px-4 py-2.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-xl text-sm focus:ring-2 focus:ring-blue-500/25 focus:border-blue-500 focus:outline-none dark:text-slate-100"
                   >
                     <option value="individual">Individual Contributor</option>
@@ -553,11 +562,12 @@ export const RegisterPage = () => {
 
                 {watchedDonorType === "corporate" && (
                   <div className="space-y-1.5 animate-fade-in">
-                    <label className="text-xs font-bold text-slate-600 dark:text-slate-400">Organization Name</label>
+                    <label htmlFor="organizationName" className="text-xs font-bold text-slate-600 dark:text-slate-400">Organization Name</label>
                     <input
                       type="text"
                       placeholder="Company Ltd"
-                      {...register("organizationName")}
+                      id="organizationName" aria-invalid={!!errors.organizationName} aria-describedby={errors.organizationName ? "organizationName-error" : undefined}
+                {...register("organizationName")}
                       className={`w-full px-4 py-2.5 bg-white dark:bg-slate-950/40 border rounded-xl text-sm focus:outline-none focus:ring-2 transition-all ${
                         errors.organizationName 
                           ? 'border-red-500 focus:ring-red-500/25 focus:border-red-500' 
@@ -565,17 +575,18 @@ export const RegisterPage = () => {
                       }`}
                     />
                     {errors.organizationName && (
-                      <p className="text-[10px] text-red-500 font-bold mt-1 animate-fade-in">{errors.organizationName.message}</p>
+                      <p id="organizationName-error" role="alert" className="text-[10px] text-red-500 font-bold mt-1 animate-fade-in">{errors.organizationName.message}</p>
                     )}
                   </div>
                 )}
 
                 <div className="space-y-1.5 md:col-span-2">
-                  <label className="text-xs font-bold text-slate-600 dark:text-slate-400">Location/Address</label>
+                  <label htmlFor="address" className="text-xs font-bold text-slate-600 dark:text-slate-400">Location/Address</label>
                   <input
                     type="text"
                     placeholder="Lagos, Nigeria"
-                    {...register("address")}
+                    id="address" aria-invalid={!!errors.address} aria-describedby={errors.address ? "address-error" : undefined}
+                {...register("address")}
                     className="w-full px-4 py-2.5 bg-white dark:bg-slate-950/40 border border-slate-300 dark:border-slate-800 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/25 focus:border-blue-500 dark:text-slate-100"
                   />
                 </div>

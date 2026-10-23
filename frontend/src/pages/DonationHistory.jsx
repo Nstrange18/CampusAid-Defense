@@ -1,4 +1,7 @@
+import { ContentSkeleton } from '../components/Loading';
 import React, { useState, useEffect } from 'react';
+import { formatMoney } from '../utils/money';
+import { Link } from 'react-router-dom';
 import { api, API_URL } from '../api';
 import { History, Heart, Clock, CheckCircle, XCircle, ExternalLink, Calendar, Search } from 'lucide-react';
 
@@ -25,7 +28,7 @@ export const DonationHistory = () => {
   const viewProof = async (donationId) => {
     try {
       const access = await api.get(`/donors/donations/${donationId}/proof/access`);
-      window.open(access.url.startsWith('http') ? access.url : `${API_URL}${access.url}`, '_blank', 'noopener,noreferrer');
+      await api.openPrivateFile(access.url);
     } catch (err) {
       console.error("Unable to open donation proof:", err);
     }
@@ -65,7 +68,7 @@ export const DonationHistory = () => {
           <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
             <Search className="h-4 w-4" />
           </span>
-          <input
+          <input aria-label="Search donation history"
             type="text"
             placeholder="Search reference or campaign..."
             value={search}
@@ -79,7 +82,7 @@ export const DonationHistory = () => {
           <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
             <Clock className="h-4 w-4" />
           </span>
-          <select
+          <select aria-label="Filter donations by verification status"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
             className="w-full pl-10 pr-4 py-2 bg-slate-50 dark:bg-slate-950/40 border border-slate-200 dark:border-slate-800 rounded-xl text-xs focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/25 dark:text-slate-100 dark:focus:border-blue-500 transition-all cursor-pointer"
@@ -93,10 +96,7 @@ export const DonationHistory = () => {
       </div>
 
       {loading ? (
-        <div className="text-center py-12">
-          <div className="inline-block animate-spin rounded-full h-8 w-8 border-4 border-blue-500 border-t-transparent mb-2"></div>
-          <p className="text-sm text-slate-500 dark:text-slate-400">Loading donation history...</p>
-        </div>
+        <ContentSkeleton variant="table" message="Loading donation history" />
       ) : filteredDonations.length === 0 ? (
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm p-12 text-center rounded-2xl max-w-md mx-auto space-y-2 transition-colors duration-300">
           <History className="h-10 w-10 text-slate-300 dark:text-slate-600 mx-auto" />
@@ -126,10 +126,12 @@ export const DonationHistory = () => {
                         <span className="font-bold text-slate-800 dark:text-slate-100 line-clamp-1">{d.request?.title || `Campaign #${d.request_id}`}</span>
                       </td>
                       <td className="p-4 font-mono font-semibold text-slate-600 dark:text-slate-400">{d.transaction_reference}</td>
-                      <td className="p-4 font-extrabold text-slate-800 dark:text-slate-100">₦{d.amount.toLocaleString()}</td>
+                      <td className="p-4 font-extrabold text-slate-800 dark:text-slate-100">₦{formatMoney(d.amount)}</td>
                       <td className="p-4 text-slate-500 dark:text-slate-400">{new Date(d.donation_date).toLocaleDateString()}</td>
                       <td className="p-4">{getStatusBadge(d.verification_status)}</td>
                       <td className="p-4 text-right">
+                        {d.verification_status === 'pending' && <Link className="block font-semibold text-blue-600 dark:text-blue-400 mb-2" to={`/donor/donations/${d.request_id}/upload-proof?donationId=${d.donation_id}`}>Upload / retry receipt</Link>}
+                        <Link className="block underline mb-2" to={`/enquiries?type=donor_payment&related=${d.donation_id}`}>Report a Payment Issue</Link>
                         {d.proof_access_available ? (
                           <button
                             type="button"
@@ -163,12 +165,14 @@ export const DonationHistory = () => {
 
                 <div className="h-[1px] bg-slate-100 dark:bg-slate-800" />
 
-                <div className="grid grid-cols-2 gap-y-2 text-[11px] font-medium text-slate-600 dark:text-slate-350">
-                  <p><span className="text-slate-400 dark:text-slate-500">Amount:</span> ₦{d.amount.toLocaleString()}</p>
+                <div className="grid grid-cols-2 gap-y-2 text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                  <p><span className="text-slate-400 dark:text-slate-500">Amount:</span> ₦{formatMoney(d.amount)}</p>
                   <p className="font-mono"><span className="text-slate-400 dark:text-slate-500">Ref:</span> {d.transaction_reference}</p>
                   <p className="flex items-center gap-1"><Calendar className="h-3 w-3 text-slate-400 dark:text-slate-500" /> {new Date(d.donation_date).toLocaleDateString()}</p>
                 </div>
 
+                {d.verification_status === 'pending' && <Link className="block font-semibold text-blue-600 dark:text-blue-400" to={`/donor/donations/${d.request_id}/upload-proof?donationId=${d.donation_id}`}>Upload / retry receipt</Link>}
+                <Link className="block underline" to={`/enquiries?type=donor_payment&related=${d.donation_id}`}>Report a Payment Issue</Link>
                 {d.proof_access_available && (
                   <button
                     type="button"

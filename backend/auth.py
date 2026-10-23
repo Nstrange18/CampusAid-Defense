@@ -100,10 +100,11 @@ def get_current_admin(current_user: models.User = Depends(get_current_user)) -> 
     return current_user
 
 def get_current_super_admin(current_user: models.User = Depends(get_current_admin), db: Session = Depends(get_db)) -> models.User:
+    """Require the Platform Administrator privilege (legacy is_super_admin flag)."""
     admin = db.query(models.Administrator).filter(models.Administrator.user_id == current_user.user_id).first()
     if not admin or not admin.is_super_admin:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Access forbidden: Super Administrators only"
+            detail="Access forbidden: Platform Administrators only"
         )
     return current_user

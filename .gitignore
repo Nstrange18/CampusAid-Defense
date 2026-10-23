@@ -3,6 +3,7 @@ campusaid.db
 campusaid.db-journal
 campusaid.db-wal
 .codex-test/
+.local-defense/
 dogfood-output/
 
 # Python

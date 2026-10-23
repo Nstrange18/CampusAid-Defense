@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { PageLoader } from '../components/Loading';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -14,7 +15,7 @@ const adminInviteSchema = z.object({
   fullName: z.string().min(2, "Full name must be at least 2 characters"),
   email: z.string().min(1, "Email is required").email("Invalid email address"),
   phoneNumber: z.string().min(10, "Phone number must be at least 10 digits"),
-  password: z.string().min(6, "Password must be at least 6 characters"),
+  password: z.string().min(8, "Password must be at least 8 characters"),
   staffId: z.string().min(1, "Staff ID is required"),
   position: z.string().min(1, "Position is required"),
 });
@@ -97,12 +98,7 @@ export const AdminInviteRegisterPage = () => {
   // Loading state while validating token
   if (validating) {
     return (
-      <div className="min-h-screen bg-white dark:bg-slate-950 flex items-center justify-center p-4 transition-colors duration-300">
-        <div className="text-center space-y-4">
-          <div className="inline-block animate-spin rounded-full h-12 w-12 border-4 border-blue-600 border-t-transparent"></div>
-          <p className="text-sm text-slate-500 dark:text-slate-400 font-semibold">Validating invite link...</p>
-        </div>
-      </div>
+      <PageLoader fullScreen message="Checking your administrator invitation" />
     );
   }
 
@@ -113,7 +109,7 @@ export const AdminInviteRegisterPage = () => {
         {/* Theme toggle */}
         <div className="absolute top-4 right-4">
           <button
-            onClick={toggleTheme}
+            aria-label="Toggle color theme" onClick={toggleTheme}
             className="p-2.5 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 rounded-xl shadow-md border border-slate-200 dark:border-slate-800 transition-all transform active:scale-95 duration-300"
           >
             {theme === 'light' ? <Moon className="h-5 w-5" /> : <Sun className="h-5 w-5" />}
@@ -137,7 +133,7 @@ export const AdminInviteRegisterPage = () => {
             <div className="flex items-start gap-3">
               <AlertTriangle className="h-5 w-5 text-amber-500 dark:text-amber-400 mt-0.5 shrink-0" />
               <p className="text-xs text-amber-700 dark:text-amber-400 text-left">
-                Admin registration requires a valid, one-time invite link from a Super Administrator. 
+                Admin registration requires a valid, one-time invite link from a Platform Administrator.
                 Please contact your system administrator for a new invite link.
               </p>
             </div>
@@ -210,7 +206,7 @@ export const AdminInviteRegisterPage = () => {
         )}
 
         {error && (
-          <div className="p-3 bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/40 text-red-700 dark:text-red-400 text-xs font-semibold rounded-xl text-center animate-fade-in transition-colors duration-300">
+          <div role="alert" className="p-3 bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/40 text-red-700 dark:text-red-400 text-xs font-semibold rounded-xl text-center animate-fade-in transition-colors duration-300">
             {error}
           </div>
         )}
@@ -224,7 +220,7 @@ export const AdminInviteRegisterPage = () => {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-600 dark:text-slate-400 transition-colors duration-300">Full Name</label>
+                <label htmlFor="fullName" className="text-xs font-bold text-slate-600 dark:text-slate-400 transition-colors duration-300">Full Name</label>
                 <div className="relative">
                   <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
                     <User className="h-4 w-4" />
@@ -232,7 +228,8 @@ export const AdminInviteRegisterPage = () => {
                   <input
                     type="text"
                     placeholder="John Doe"
-                    {...register("fullName")}
+                    id="fullName" aria-invalid={!!errors.fullName} aria-describedby={errors.fullName ? "fullName-error" : undefined}
+                {...register("fullName")}
                     className={`w-full pl-10 pr-4 py-2.5 bg-white dark:bg-slate-950/40 border rounded-xl text-sm focus:outline-none focus:ring-2 transition-all dark:text-slate-100 ${
                       errors.fullName 
                         ? 'border-red-500 focus:ring-red-500/25 focus:border-red-500' 
@@ -241,12 +238,12 @@ export const AdminInviteRegisterPage = () => {
                   />
                 </div>
                 {errors.fullName && (
-                  <p className="text-[10px] text-red-500 font-bold mt-1 animate-fade-in">{errors.fullName.message}</p>
+                  <p id="fullName-error" role="alert" className="text-[10px] text-red-500 font-bold mt-1 animate-fade-in">{errors.fullName.message}</p>
                 )}
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-600 dark:text-slate-400 transition-colors duration-300">Phone Number</label>
+                <label htmlFor="phoneNumber" className="text-xs font-bold text-slate-600 dark:text-slate-400 transition-colors duration-300">Phone Number</label>
                 <div className="relative">
                   <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
                     <Phone className="h-4 w-4" />
@@ -254,7 +251,8 @@ export const AdminInviteRegisterPage = () => {
                   <input
                     type="tel"
                     placeholder="+234..."
-                    {...register("phoneNumber")}
+                    id="phoneNumber" aria-invalid={!!errors.phoneNumber} aria-describedby={errors.phoneNumber ? "phoneNumber-error" : undefined}
+                {...register("phoneNumber")}
                     className={`w-full pl-10 pr-4 py-2.5 bg-white dark:bg-slate-950/40 border rounded-xl text-sm focus:outline-none focus:ring-2 transition-all dark:text-slate-100 ${
                       errors.phoneNumber 
                         ? 'border-red-500 focus:ring-red-500/25 focus:border-red-500' 
@@ -263,12 +261,12 @@ export const AdminInviteRegisterPage = () => {
                   />
                 </div>
                 {errors.phoneNumber && (
-                  <p className="text-[10px] text-red-500 font-bold mt-1 animate-fade-in">{errors.phoneNumber.message}</p>
+                  <p id="phoneNumber-error" role="alert" className="text-[10px] text-red-500 font-bold mt-1 animate-fade-in">{errors.phoneNumber.message}</p>
                 )}
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-600 dark:text-slate-400 transition-colors duration-300">Email Address</label>
+                <label htmlFor="email" className="text-xs font-bold text-slate-600 dark:text-slate-400 transition-colors duration-300">Email Address</label>
                 <div className="relative">
                   <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
                     <Mail className="h-4 w-4" />
@@ -276,7 +274,8 @@ export const AdminInviteRegisterPage = () => {
                   <input
                     type="email"
                     placeholder="admin@school.edu"
-                    {...register("email")}
+                    id="email" aria-invalid={!!errors.email} aria-describedby={errors.email ? "email-error" : undefined}
+                {...register("email")}
                     className={`w-full pl-10 pr-4 py-2.5 bg-white dark:bg-slate-950/40 border rounded-xl text-sm focus:outline-none focus:ring-2 transition-all dark:text-slate-100 ${
                       errors.email 
                         ? 'border-red-500 focus:ring-red-500/25 focus:border-red-500' 
@@ -285,12 +284,12 @@ export const AdminInviteRegisterPage = () => {
                   />
                 </div>
                 {errors.email && (
-                  <p className="text-[10px] text-red-500 font-bold mt-1 animate-fade-in">{errors.email.message}</p>
+                  <p id="email-error" role="alert" className="text-[10px] text-red-500 font-bold mt-1 animate-fade-in">{errors.email.message}</p>
                 )}
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-600 dark:text-slate-400 transition-colors duration-300">Password</label>
+                <label htmlFor="password" className="text-xs font-bold text-slate-600 dark:text-slate-400 transition-colors duration-300">Password</label>
                 <div className="relative">
                   <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
                     <Lock className="h-4 w-4" />
@@ -298,7 +297,8 @@ export const AdminInviteRegisterPage = () => {
                   <input
                     type="password"
                     placeholder="••••••••"
-                    {...register("password")}
+                    id="password" aria-invalid={!!errors.password} aria-describedby={errors.password ? "password-error" : undefined}
+                {...register("password")}
                     className={`w-full pl-10 pr-4 py-2.5 bg-white dark:bg-slate-950/40 border rounded-xl text-sm focus:outline-none focus:ring-2 transition-all dark:text-slate-100 ${
                       errors.password 
                         ? 'border-red-500 focus:ring-red-500/25 focus:border-red-500' 
@@ -307,7 +307,7 @@ export const AdminInviteRegisterPage = () => {
                   />
                 </div>
                 {errors.password && (
-                  <p className="text-[10px] text-red-500 font-bold mt-1 animate-fade-in">{errors.password.message}</p>
+                  <p id="password-error" role="alert" className="text-[10px] text-red-500 font-bold mt-1 animate-fade-in">{errors.password.message}</p>
                 )}
               </div>
             </div>
@@ -323,7 +323,7 @@ export const AdminInviteRegisterPage = () => {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-600 dark:text-slate-400">Staff ID</label>
+                <label htmlFor="staffId" className="text-xs font-bold text-slate-600 dark:text-slate-400">Staff ID</label>
                 <div className="relative">
                   <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
                     <FileText className="h-4 w-4" />
@@ -331,7 +331,8 @@ export const AdminInviteRegisterPage = () => {
                   <input
                     type="text"
                     placeholder="STF/2026/001"
-                    {...register("staffId")}
+                    id="staffId" aria-invalid={!!errors.staffId} aria-describedby={errors.staffId ? "staffId-error" : undefined}
+                {...register("staffId")}
                     className={`w-full pl-10 pr-4 py-2.5 bg-white dark:bg-slate-950/40 border rounded-xl text-sm focus:outline-none focus:ring-2 transition-all dark:text-slate-100 ${
                       errors.staffId 
                         ? 'border-red-500 focus:ring-red-500/25 focus:border-red-500' 
@@ -340,12 +341,12 @@ export const AdminInviteRegisterPage = () => {
                   />
                 </div>
                 {errors.staffId && (
-                  <p className="text-[10px] text-red-500 font-bold mt-1 animate-fade-in">{errors.staffId.message}</p>
+                  <p id="staffId-error" role="alert" className="text-[10px] text-red-500 font-bold mt-1 animate-fade-in">{errors.staffId.message}</p>
                 )}
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-600 dark:text-slate-400">Position</label>
+                <label htmlFor="position" className="text-xs font-bold text-slate-600 dark:text-slate-400">Position</label>
                 <div className="relative">
                   <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
                     <Briefcase className="h-4 w-4" />
@@ -353,7 +354,8 @@ export const AdminInviteRegisterPage = () => {
                   <input
                     type="text"
                     placeholder="e.g. Dean of Students"
-                    {...register("position")}
+                    id="position" aria-invalid={!!errors.position} aria-describedby={errors.position ? "position-error" : undefined}
+                {...register("position")}
                     className={`w-full pl-10 pr-4 py-2.5 bg-white dark:bg-slate-950/40 border rounded-xl text-sm focus:outline-none focus:ring-2 transition-all dark:text-slate-100 ${
                       errors.position 
                         ? 'border-red-500 focus:ring-red-500/25 focus:border-red-500' 
@@ -362,7 +364,7 @@ export const AdminInviteRegisterPage = () => {
                   />
                 </div>
                 {errors.position && (
-                  <p className="text-[10px] text-red-500 font-bold mt-1 animate-fade-in">{errors.position.message}</p>
+                  <p id="position-error" role="alert" className="text-[10px] text-red-500 font-bold mt-1 animate-fade-in">{errors.position.message}</p>
                 )}
               </div>
 

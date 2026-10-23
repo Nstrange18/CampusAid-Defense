@@ -1,3 +1,4 @@
+import { ContentSkeleton } from '../components/Loading';
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { api, API_URL } from '../api';
@@ -20,7 +21,7 @@ export const UploadDocs = () => {
     try {
       const access = await api.get(`/students/documents/${documentId}/access`);
       const url = access.url.startsWith('http') ? access.url : `${API_URL}${access.url}`;
-      window.open(url, '_blank', 'noopener,noreferrer');
+      await api.openPrivateFile(url);
     } catch (err) {
       const message = err.message || "Unable to open this private document";
       setError(message);
@@ -86,6 +87,8 @@ export const UploadDocs = () => {
   const getDocLabel = (type) => {
     switch (type) {
       case 'student_id_card': return 'Student ID Card';
+      case 'matriculation_evidence': return 'Matriculation Evidence';
+      case 'admission_registration': return 'Admission / Registration Evidence';
       case 'university_support_office': return 'University Support Office Confirmation';
       case 'medical_professional_report': return 'Medical or Rehabilitation Professional Report';
       case 'government_disability_certificate': return 'Government Disability Certificate';
@@ -99,10 +102,7 @@ export const UploadDocs = () => {
 
   if (loading) {
     return (
-      <div className="text-center py-12">
-        <div className="inline-block animate-spin rounded-full h-8 w-8 border-4 border-blue-500 border-t-transparent mb-2"></div>
-        <p className="text-sm text-slate-500">Loading application details...</p>
-      </div>
+      <ContentSkeleton variant="form" message="Loading application details" />
     );
   }
 
@@ -112,7 +112,7 @@ export const UploadDocs = () => {
         <AlertCircle className="h-10 w-10 text-red-500 mx-auto" />
         <h4 className="font-bold text-red-800 dark:text-red-400">Error Loading Application</h4>
         <p className="text-xs text-red-700 dark:text-slate-350">{error}</p>
-        <button onClick={() => navigate('/student/dashboard')} className="px-4 py-2 bg-red-600 text-white rounded-lg text-xs font-bold">
+        <button aria-label="Back to student dashboard" onClick={() => navigate('/student/dashboard')} className="px-4 py-2 bg-red-600 text-white rounded-lg text-xs font-bold">
           Back to Dashboard
         </button>
       </div>
@@ -123,7 +123,7 @@ export const UploadDocs = () => {
     <div className="space-y-6 animate-fade-in">
       <div className="flex items-center gap-3">
         <button
-          onClick={() => navigate('/student/dashboard')}
+          aria-label="Back to previous page" onClick={() => navigate('/student/dashboard')}
           className="p-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-all border border-slate-200 dark:border-slate-800"
         >
           <ArrowLeft className="h-4 w-4 text-slate-600 dark:text-slate-300" />
@@ -135,14 +135,14 @@ export const UploadDocs = () => {
       </div>
 
       {success && (
-        <div className="p-4 bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-300 dark:border-emerald-900/30 text-emerald-800 dark:text-emerald-400 text-xs font-semibold rounded-2xl flex items-center gap-2 transition-colors duration-300">
+        <div role="status" className="p-4 bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-300 dark:border-emerald-900/30 text-emerald-800 dark:text-emerald-400 text-xs font-semibold rounded-2xl flex items-center gap-2 transition-colors duration-300">
           <Check className="h-4.5 w-4.5 text-emerald-500" />
           {success}
         </div>
       )}
 
       {error && (
-        <div className="p-4 bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/40 text-red-800 dark:text-red-400 text-xs font-semibold rounded-2xl transition-colors duration-300">
+        <div role="alert" className="p-4 bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/40 text-red-800 dark:text-red-400 text-xs font-semibold rounded-2xl transition-colors duration-300">
           {error}
         </div>
       )}
@@ -153,17 +153,20 @@ export const UploadDocs = () => {
         <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-5 flex flex-col justify-between transition-colors duration-300">
           <div className="space-y-4">
             <h4 className="font-bold text-slate-800 dark:text-slate-100 text-sm border-b border-slate-100 dark:border-slate-800 pb-3">Upload Supporting File</h4>
+            <p className="text-xs text-slate-600 dark:text-slate-300">Provide student-status evidence and ONE support pathway, not every document. An authorized institutional alternative may be recorded by a Platform Administrator. No disability photograph is required; photographs are not accepted as conclusive evidence.</p>
             
             <form onSubmit={handleUpload} className="space-y-4">
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-600 dark:text-slate-400">Document Type</label>
-                <select
+                <label className="text-xs font-bold text-slate-600 dark:text-slate-400" htmlFor="document-type">Document Type</label>
+                <select id="document-type"
                   value={documentType}
                   onChange={(e) => setDocumentType(e.target.value)}
                   className="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-950/40 border border-slate-200 dark:border-slate-800 rounded-xl text-sm focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/25 dark:text-slate-100 dark:focus:border-blue-500 transition-all cursor-pointer"
                   required
                 >
                   <option value="student_id_card">Student ID Card</option>
+                  <option value="matriculation_evidence">Matriculation Evidence</option>
+                  <option value="admission_registration">Admission / Registration Evidence</option>
                   <option value="university_support_office">University Disability/Support Office Confirmation</option>
                   <option value="medical_professional_report">Medical or Rehabilitation Professional Report</option>
                   <option value="government_disability_certificate">Government Disability Certificate</option>
@@ -175,21 +178,21 @@ export const UploadDocs = () => {
               </div>
 
               <div className="space-y-2">
-                <label className="text-xs font-bold text-slate-600 dark:text-slate-400">Select File</label>
+                <label className="text-xs font-bold text-slate-600 dark:text-slate-400" htmlFor="file-input">Select File</label>
                 <div className="border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-blue-400 dark:hover:border-blue-500 rounded-2xl p-6 text-center cursor-pointer transition-all bg-slate-50/50 dark:bg-slate-950/20 hover:bg-blue-50/10 flex flex-col items-center justify-center space-y-2 relative">
                   <input
                     type="file"
                     accept=".pdf,.png,.jpg,.jpeg"
                     id="file-input"
                     onChange={handleFileChange}
-                    className="absolute inset-0 opacity-0 cursor-pointer"
+                    aria-describedby="upload-help" className="block w-full text-xs"
                     required
                   />
                   <UploadCloud className="h-8 w-8 text-slate-400 dark:text-slate-500" />
                   <p className="text-xs font-semibold text-slate-600 dark:text-slate-300 truncate w-full max-w-[200px] px-2">
                     {selectedFile ? selectedFile.name : "Drag & Drop or Click to browse"}
                   </p>
-                  <p className="text-[9px] text-slate-400 dark:text-slate-500">PDF, PNG, JPG or JPEG up to 5MB</p>
+                  <p id="upload-help" className="text-xs text-slate-500 dark:text-slate-400">PDF, PNG, JPG or JPEG up to 5MB</p>
                 </div>
               </div>
 
@@ -215,10 +218,10 @@ export const UploadDocs = () => {
 
           <div className="pt-6 border-t border-slate-100 dark:border-slate-800 mt-6">
             <button
-              onClick={() => navigate('/student/dashboard')}
+              aria-label="Back to previous page" onClick={() => navigate('/student/dashboard')}
               className="w-full py-2.5 bg-slate-800 hover:bg-slate-900 text-white dark:bg-slate-950 dark:hover:bg-slate-950/80 dark:border dark:border-slate-800 text-xs font-bold rounded-xl transition-all shadow-sm"
             >
-              Finish & Done
+              Return to Dashboard
             </button>
           </div>
         </div>
@@ -250,10 +253,10 @@ export const UploadDocs = () => {
                       <td className="p-3 text-right">
                         <button
                           type="button"
-                          onClick={() => openPrivateDocument(doc.document_id)}
+                          disabled={!doc.private_access_available} onClick={() => openPrivateDocument(doc.document_id)}
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 border border-blue-100 dark:border-blue-800/50 rounded-lg font-bold hover:bg-blue-100/50 dark:hover:bg-blue-800/60 transition-all"
                         >
-                          View File
+                          {doc.private_access_available ? "View File" : "Legacy file quarantined"}
                           <ExternalLink className="h-3.5 w-3.5" />
                         </button>
                       </td>

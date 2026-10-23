@@ -6,9 +6,11 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Form
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
+from ..cloudinary_helper import PrivateAccessResponse
 from ..database import get_db
 from .. import models, schemas, auth
 from ..utils import validate_upload_file, rate_limit_upload
+from ..financial import financial_transaction, lock_campaign, lock_donation, balances, closure_ready, ZERO
 from ..cloudinary_helper import (
     upload_private_document,
     create_private_download_url,
@@ -45,7 +47,7 @@ def ensure_not_last_super_admin(target_user: models.User, db: Session):
     if count_active_super_admins(db) <= 1:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Cannot remove, suspend, or demote the last active super admin"
+            detail="Cannot remove, suspend, or demote the last active Platform Administrator"
         )
 
 def revoke_user_refresh_tokens(user_id: int, db: Session):
@@ -77,7 +79,7 @@ def get_admin_dashboard(current_user: models.User = Depends(auth.get_current_adm
     get_admin_record(current_user, db)
 
     total_requests = db.query(models.FundraisingRequest).count()
-    pending_requests = db.query(models.FundraisingRequest).filter(models.FundraisingRequest.application_status.in_(["submitted", "under_review"])).count()
+    pending_requests = db.query(models.FundraisingRequest).filter(models.FundraisingRequest.application_status.in_(["submitted", "awaiting_institutional_verification", "under_review"])).count()
     approved_requests = db.query(models.FundraisingRequest).filter(models.FundraisingRequest.application_status == "approved").count()
     completed_requests = db.query(models.FundraisingRequest).filter(models.FundraisingRequest.campaign_status == "closed").count()
 
@@ -130,7 +132,7 @@ def get_admin_dashboard(current_user: models.User = Depends(auth.get_current_adm
 @router.get("/requests/pending", response_model=list[schemas.FundraisingRequestOut])
 def get_pending_requests(current_user: models.User = Depends(auth.get_current_admin), db: Session = Depends(get_db)):
     get_admin_record(current_user, db)
-    return db.query(models.FundraisingRequest).filter(models.FundraisingRequest.application_status.in_(["submitted", "under_review"])).all()
+    return db.query(models.FundraisingRequest).filter(models.FundraisingRequest.application_status.in_(["submitted", "awaiting_institutional_verification", "under_review"])).all()
 
 @router.get("/requests/{id}", response_model=schemas.FundraisingRequestOut)
 def get_request_by_id(id: int, current_user: models.User = Depends(auth.get_current_admin), db: Session = Depends(get_db)):
@@ -141,7 +143,7 @@ def get_request_by_id(id: int, current_user: models.User = Depends(auth.get_curr
     return request
 
 
-@router.get("/documents/{document_id}/access", response_model=schemas.PrivateDocumentAccessOut)
+@router.get("/documents/{document_id}/access", response_model=schemas.PrivateDocumentAccessOut, response_class=PrivateAccessResponse)
 def access_verification_document(
     document_id: int,
     current_user: models.User = Depends(auth.get_current_admin),
@@ -157,7 +159,7 @@ def access_verification_document(
     log_admin_activity(db, current_user, "access_verification_document", "verification_document", document.document_id)
     db.commit()
     if not document.storage_key:
-        return {"url": document.file_path, "expires_at": datetime.datetime.now(datetime.timezone.utc)}
+        raise HTTPException(410, "Legacy evidence is quarantined; arrange secure replacement with an administrator.")
     url, expires_at = create_private_download_url(document)
     return {"url": url, "expires_at": datetime.datetime.fromtimestamp(expires_at, datetime.timezone.utc)}
 
@@ -190,8 +192,10 @@ def create_verification_checklist(
         evidence_pathway=checklist_in.evidence_pathway,
         requested_amount_reasonable=checklist_in.requested_amount_reasonable,
         duplicate_support_checked=checklist_in.duplicate_support_checked,
-        decision_recorded=checklist_in.decision_recorded
+        decision_recorded=False  # A saved checklist is not a final approval/rejection
     )
+    from ..verification import record_basis
+    record_basis(checklist, checklist_in, admin, db)
     db.add(checklist)
     db.commit()
     db.refresh(checklist)
@@ -217,10 +221,11 @@ def update_verification_checklist(
     checklist.financial_need_confirmed = checklist_in.financial_need_confirmed
     checklist.disability_evidence_confirmed = checklist_in.disability_evidence_confirmed
     checklist.support_need_confirmed = checklist_in.support_need_confirmed
-    checklist.evidence_pathway = checklist_in.evidence_pathway
+    from ..verification import record_basis
+    record_basis(checklist, checklist_in, admin, db)
     checklist.requested_amount_reasonable = checklist_in.requested_amount_reasonable
     checklist.duplicate_support_checked = checklist_in.duplicate_support_checked
-    checklist.decision_recorded = checklist_in.decision_recorded
+    # Final decision flag is server-owned by approve/reject routes.
     checklist.reviewed_at = datetime.datetime.utcnow()
 
     db.commit()
@@ -242,12 +247,12 @@ def approve_request(
     current_user: models.User = Depends(auth.get_current_admin),
     db: Session = Depends(get_db)
 ):
-    get_admin_record(current_user, db)
+    administrator = get_admin_record(current_user, db)
     request = db.query(models.FundraisingRequest).filter(models.FundraisingRequest.request_id == id).first()
     if not request:
         raise HTTPException(status_code=404, detail="Request not found")
 
-    if request.application_status not in ["submitted", "under_review", "changes_requested"]:
+    if request.application_status not in ["submitted", "awaiting_institutional_verification", "under_review", "changes_requested"]:
         raise HTTPException(status_code=400, detail="Request has already been reviewed")
 
     # A request should not be approved unless the admin verification checklist has been completed
@@ -258,33 +263,33 @@ def approve_request(
             detail="Cannot approve request: Admin verification checklist has not been created/reviewed yet"
         )
     
-    # Check if critical checklist items are confirmed
-    checklist_complete = all([
-        checklist.student_identity_confirmed,
-        checklist.matric_number_confirmed,
-        checklist.department_faculty_confirmed,
-        checklist.documents_reviewed,
-        checklist.disability_evidence_confirmed,
-        checklist.support_need_confirmed,
-        checklist.requested_amount_reasonable,
-        checklist.duplicate_support_checked
-    ])
-    if not checklist_complete:
-        raise HTTPException(
-            status_code=400,
-            detail="Cannot approve request: One or more critical checklist items have not been verified"
-        )
+    required_checks = {
+        "Student identity": checklist.student_identity_confirmed,
+        "Matric number": checklist.matric_number_confirmed,
+        "Faculty/department": checklist.department_faculty_confirmed,
+        "Evidence reviewed": checklist.documents_reviewed,
+        "Disability-support evidence confirmed": checklist.disability_evidence_confirmed,
+        "Disability-related support need": checklist.support_need_confirmed,
+        "Requested amount reasonable": checklist.requested_amount_reasonable,
+        "Previous assistance reviewed": checklist.duplicate_support_checked,
+    }
+    missing = [label for label, confirmed in required_checks.items() if not confirmed]
+    if missing:
+        raise HTTPException(400, "Cannot approve request. Confirm: " + "; ".join(missing))
 
-    if not checklist.evidence_pathway:
-        raise HTTPException(status_code=400, detail="Cannot approve request: An accepted disability evidence pathway is required")
-    if not request.public_consent or not request.public_story:
-        raise HTTPException(status_code=400, detail="Cannot publish campaign without student consent and an approved public story")
+    from ..verification import require_evidence
+    require_evidence(request, checklist)
+    from ..coordination import review_before_approval
+    review_before_approval(db, request, decision_data, administrator.admin_id)
+    publishable = bool(request.public_consent and request.public_story and 20 <= len(request.public_story.strip()) <= 3000)
 
     reason = decision_data.get("reason", "Approved by Administrator")
+    if "tuition" in request.purpose.casefold() and len(str(reason).strip()) < 20:
+        raise HTTPException(400, "Record the reviewed disability-related connection for tuition assistance (at least 20 characters); financial hardship alone is not sufficient")
 
     request.status = "approved"
     request.application_status = "approved"
-    request.campaign_status = "active"
+    request.campaign_status = "active" if publishable else "unpublished"
     request.admin_decision_reason = reason
     checklist.decision_recorded = True
 
@@ -293,7 +298,7 @@ def approve_request(
     new_notif = models.Notification(
         user_id=student_user_id,
         title="Fundraising Request Approved",
-        message=f"Your request '{request.title}' has been approved and published as an active campaign! Reason: {reason}"
+        message=f"Your request '{request.title}' has been approved. Campaign state: {request.campaign_status}. Reason: {reason}"
     )
     db.add(new_notif)
     log_admin_activity(db, current_user, "approve_request", "fundraising_request", request.request_id, reason)
@@ -313,7 +318,7 @@ def reject_request(
     if not request:
         raise HTTPException(status_code=404, detail="Request not found")
 
-    if request.application_status not in ["submitted", "under_review", "changes_requested"]:
+    if request.application_status not in ["submitted", "awaiting_institutional_verification", "under_review", "changes_requested"]:
         raise HTTPException(status_code=400, detail="Request has already been reviewed")
 
     reason = decision_data.get("reason")
@@ -349,7 +354,7 @@ def get_pending_donations(current_user: models.User = Depends(auth.get_current_a
     return db.query(models.DonationRecord).filter(models.DonationRecord.verification_status == "pending").all()
 
 
-@router.get("/donations/{id}/proof/access", response_model=schemas.PrivateDocumentAccessOut)
+@router.get("/donations/{id}/proof/access", response_model=schemas.PrivateDocumentAccessOut, response_class=PrivateAccessResponse)
 def access_donation_proof(
     id: int,
     current_user: models.User = Depends(auth.get_current_admin),
@@ -365,7 +370,7 @@ def access_donation_proof(
             donation.proof_storage_resource_type,
         )
     elif donation.proof_file:
-        url, expires_at = donation.proof_file, int(datetime.datetime.now(datetime.timezone.utc).timestamp()) + 300
+        raise HTTPException(410, "Legacy receipt is quarantined; arrange secure replacement with an administrator.")
     else:
         raise HTTPException(status_code=404, detail="Donation proof not found")
 
@@ -374,106 +379,46 @@ def access_donation_proof(
     return {"url": url, "expires_at": datetime.datetime.fromtimestamp(expires_at, tz=datetime.timezone.utc)}
 
 @router.put("/donations/{id}/verify", response_model=schemas.DonationRecordOut)
+@financial_transaction
 def verify_donation(id: int, current_user: models.User = Depends(auth.get_current_admin), db: Session = Depends(get_db)):
+    auth.get_current_admin(current_user)
     admin = get_admin_record(current_user, db)
-    donation = db.query(models.DonationRecord).filter(
-        models.DonationRecord.donation_id == id
-    ).with_for_update().first()
-    if not donation:
-        raise HTTPException(status_code=404, detail="Donation record not found")
-
-    if donation.verification_status != "pending":
-        raise HTTPException(status_code=400, detail="Donation has already been processed")
-    if not donation.proof_storage_key and not donation.proof_file:
-        raise HTTPException(status_code=400, detail="Donation proof is required before verification")
-
+    request, donation = lock_donation(db, id)
+    raised, paid, reserved = balances(db, request)
+    if request.application_status != "approved" or request.campaign_status != "active":
+        raise HTTPException(409, "Activate the approved campaign before verifying donations")
+    if not donation.proof_storage_key:
+        raise HTTPException(400, "Donation proof is required before verification")
+    if donation.amount <= ZERO or donation.amount > request.amount_needed - raised:
+        raise HTTPException(409, "Donation exceeds remaining target or has an invalid amount; reject or reconcile it")
     donation.verification_status = "verified"
+    donation.rejection_reason = None
     donation.verified_by = admin.admin_id
     donation.verified_at = datetime.datetime.utcnow()
-
-    # Update fundraising request progress
-    request = db.query(models.FundraisingRequest).filter(
-        models.FundraisingRequest.request_id == donation.request_id
-    ).with_for_update().first()
-    
-    if request:
-        remaining = request.amount_needed - request.amount_raised
-        if donation.amount > remaining:
-            raise HTTPException(
-                status_code=409,
-                detail=f"Donation exceeds the remaining campaign target of ₦{remaining:,.2f}; reject or reconcile the record"
-            )
-        request.amount_raised += donation.amount
-        if request.amount_raised >= request.amount_needed:
-            request.status = "completed"  # legacy compatibility mirror
-            request.campaign_status = "funded"
-            
-            # Notify student of completion
-            student_notif = models.Notification(
-                user_id=request.student.user_id,
-                title="Campaign Fully Funded!",
-                message=f"Congratulations! Your campaign '{request.title}' has reached its target of {request.amount_needed}."
-            )
-            db.add(student_notif)
-
-        # Notify student of donation
-        student_notif = models.Notification(
-            user_id=request.student.user_id,
-            title="New Donation Verified",
-            message=f"An administrator verified a donation of {donation.amount} for your campaign '{request.title}'."
-        )
-        db.add(student_notif)
-
-    # Notify donor
-    donor_user_id = donation.donor.user_id
-    donor_notif = models.Notification(
-        user_id=donor_user_id,
-        title="Donation Verified",
-        message=f"Thank you! Your donation of {donation.amount} has been verified by the administrator."
-    )
-    db.add(donor_notif)
-
+    request.amount_raised = raised + donation.amount
+    if request.amount_raised == request.amount_needed:
+        request.status = "completed"  # legacy target-reached mirror, not payout completion
+        request.campaign_status = "funded"
+    db.add(models.Notification(user_id=request.student.user_id, title="New Donation Verified", message=f"Verified support of {donation.amount} was recorded for '{request.title}'."))
+    db.add(models.Notification(user_id=donation.donor.user_id, title="Donation Verified", message=f"Your donation of {donation.amount} has been verified."))
     log_admin_activity(db, current_user, "verify_donation", "donation", donation.donation_id)
-    db.commit()
-    db.refresh(donation)
     return donation
 
 @router.put("/donations/{id}/reject", response_model=schemas.DonationRecordOut)
-def reject_donation(
-    id: int,
-    rejection_data: dict,  # expects {"reason": "..."}
-    current_user: models.User = Depends(auth.get_current_admin),
-    db: Session = Depends(get_db)
-):
+@financial_transaction
+def reject_donation(id: int, rejection_data: dict, current_user: models.User = Depends(auth.get_current_admin), db: Session = Depends(get_db)):
+    auth.get_current_admin(current_user)
     admin = get_admin_record(current_user, db)
-    donation = db.query(models.DonationRecord).filter(models.DonationRecord.donation_id == id).first()
-    if not donation:
-        raise HTTPException(status_code=404, detail="Donation record not found")
-
-    if donation.verification_status != "pending":
-        raise HTTPException(status_code=400, detail="Donation has already been processed")
-
-    reason = rejection_data.get("reason")
+    request, donation = lock_donation(db, id)
+    reason = str(rejection_data.get("reason") or "").strip()
     if not reason:
-        raise HTTPException(status_code=400, detail="A rejection reason is required")
-
+        raise HTTPException(400, "A rejection reason is required")
     donation.verification_status = "rejected"
     donation.rejection_reason = reason
     donation.verified_by = admin.admin_id
     donation.verified_at = datetime.datetime.utcnow()
-
-    # Notify donor
-    donor_user_id = donation.donor.user_id
-    donor_notif = models.Notification(
-        user_id=donor_user_id,
-        title="Donation Proof Rejected",
-        message=f"Your donation proof with reference '{donation.transaction_reference}' was rejected. Reason: {reason}"
-    )
-    db.add(donor_notif)
-
+    db.add(models.Notification(user_id=donation.donor.user_id, title="Donation Proof Rejected", message=f"Reference '{donation.transaction_reference}' was rejected. Reason: {reason}"))
     log_admin_activity(db, current_user, "reject_donation", "donation", donation.donation_id, reason)
-    db.commit()
-    db.refresh(donation)
     return donation
 
 @router.get("/campaigns", response_model=list[schemas.FundraisingRequestOut])
@@ -482,37 +427,29 @@ def get_all_campaigns(current_user: models.User = Depends(auth.get_current_admin
     return db.query(models.FundraisingRequest).order_by(models.FundraisingRequest.date_submitted.desc()).all()
 
 @router.put("/campaigns/{id}", response_model=schemas.FundraisingRequestOut)
-def update_campaign_status(
-    id: int,
-    status_data: dict,  # expects {"status": "..."}
-    current_user: models.User = Depends(auth.get_current_admin),
-    db: Session = Depends(get_db)
-):
-    get_admin_record(current_user, db)
-    request = db.query(models.FundraisingRequest).filter(models.FundraisingRequest.request_id == id).first()
-    if not request:
-        raise HTTPException(status_code=404, detail="Campaign/Request not found")
-
+@financial_transaction
+def update_campaign_status(id: int, status_data: dict, current_user: models.User = Depends(auth.get_current_admin), db: Session = Depends(get_db)):
+    auth.get_current_admin(current_user)
+    request = lock_campaign(db, id)
+    raised, paid, reserved = balances(db, request)
     new_status = status_data.get("status")
-    if new_status not in ["unpublished", "active", "paused", "funded", "closed", "cancelled"]:
-        raise HTTPException(status_code=400, detail="Invalid campaign status")
-    if new_status in ["active", "paused", "funded", "closed"] and request.application_status != "approved":
-        raise HTTPException(status_code=400, detail="Only approved applications can have a public campaign status")
-    if new_status == "active" and (not request.public_consent or not request.public_story):
-        raise HTTPException(status_code=400, detail="Campaign publication requires consent and an approved public story")
-
+    if new_status not in {"unpublished", "active", "paused", "funded", "closed", "cancelled"}:
+        raise HTTPException(400, "Invalid campaign status")
+    if request.campaign_status in {"closed", "cancelled"} and new_status != request.campaign_status:
+        raise HTTPException(409, "Closed/cancelled campaigns require a separately authorized reconciliation")
+    if new_status in {"active", "paused", "funded", "closed"} and request.application_status != "approved":
+        raise HTTPException(400, "Only approved applications can have a public campaign status")
+    if new_status == "active" and (not request.public_consent or not request.public_story or raised >= request.amount_needed):
+        raise HTTPException(409, "Active campaigns require consent, a public story and an unmet verified target")
+    if new_status == "funded" and (raised < request.amount_needed or paid == raised):
+        raise HTTPException(409, "Funded status requires the verified target with funds awaiting disbursement")
+    if new_status == "closed" and not closure_ready(db, request, raised, paid, reserved):
+        raise HTTPException(409, "Closure requires full funding and all verified funds recorded as disbursed under the recipient rules")
+    if new_status in {"cancelled", "unpublished"} and raised > ZERO:
+        raise HTTPException(409, "Verified funds require a reviewed reconciliation before cancellation/unpublication")
     request.campaign_status = new_status
-    request.status = {
-        "unpublished": "pending",
-        "active": "approved",
-        "paused": "approved",
-        "funded": "completed",
-        "closed": "completed",
-        "cancelled": "rejected",
-    }[new_status]
+    request.status = {"unpublished": "pending", "active": "approved", "paused": "approved", "funded": "completed", "closed": "completed", "cancelled": "rejected"}[new_status]
     log_admin_activity(db, current_user, "update_campaign_status", "fundraising_request", request.request_id, new_status)
-    db.commit()
-    db.refresh(request)
     return request
 
 @router.get("/reports", response_model=list[schemas.ReportOut])
@@ -599,7 +536,7 @@ def suspend_user(
     ensure_not_last_super_admin(target, db)
     target.account_status = "suspended"
     target.suspended_at = datetime.datetime.utcnow()
-    target.suspension_reason = payload.reason or "Suspended by super admin"
+    target.suspension_reason = payload.reason or "Suspended by Platform Administrator"
     if target.student:
         target.student.student_status = "suspended"
     revoke_user_refresh_tokens(target.user_id, db)
@@ -642,7 +579,7 @@ def promote_super_admin(
     target.admin.is_super_admin = True
     log_admin_activity(db, current_user, "promote_super_admin", "user", target.user_id)
     db.commit()
-    return {"message": "Admin promoted to super admin", "user_id": target.user_id}
+    return {"message": "Admin promoted to Platform Administrator", "user_id": target.user_id}
 
 @router.put("/users/{user_id}/demote-superadmin")
 def demote_super_admin(
@@ -660,7 +597,7 @@ def demote_super_admin(
     target.admin.is_super_admin = False
     log_admin_activity(db, current_user, "demote_super_admin", "user", target.user_id)
     db.commit()
-    return {"message": "Super admin demoted", "user_id": target.user_id}
+    return {"message": "Platform Administrator demoted", "user_id": target.user_id}
 
 @router.delete("/users/{user_id}")
 def delete_user(
@@ -677,6 +614,8 @@ def delete_user(
     ensure_not_last_super_admin(target, db)
 
     blocking_reasons = []
+    if db.query(models.Enquiry).filter_by(owner_id=target.user_id).first() or db.query(models.EnquiryMessage).filter_by(sender_id=target.user_id).first():
+        blocking_reasons.append("private enquiry history")
     if target.student and target.student.requests:
         blocking_reasons.append("student fundraising history")
     if target.donor and target.donor.donations:
@@ -751,70 +690,33 @@ UPLOAD_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 @router.post("/disbursements", response_model=schemas.DisbursementOut, status_code=status.HTTP_201_CREATED)
-def create_disbursement(
-    disbursement_in: schemas.DisbursementCreate,
-    current_user: models.User = Depends(auth.get_current_super_admin),
-    db: Session = Depends(get_db)
-):
+@financial_transaction
+def create_disbursement(disbursement_in: schemas.DisbursementCreate, current_user: models.User = Depends(auth.get_current_super_admin), db: Session = Depends(get_db)):
+    auth.get_current_super_admin(auth.get_current_admin(current_user), db)
     admin = get_admin_record(current_user, db)
-    
-    # Check request
-    request = db.query(models.FundraisingRequest).filter(
-        models.FundraisingRequest.request_id == disbursement_in.request_id
-    ).first()
-    if not request:
-        raise HTTPException(status_code=404, detail="Fundraising request not found")
-        
-    if request.application_status != "approved" or request.campaign_status not in ["active", "funded"]:
-        raise HTTPException(
-            status_code=400,
-            detail="Cannot disburse funds for requests that are not approved or completed"
-        )
-
-    existing_reference = db.query(models.Disbursement).filter(
-        models.Disbursement.payment_reference == disbursement_in.payment_reference
-    ).first()
-    if existing_reference:
-        raise HTTPException(status_code=400, detail="A disbursement with this payment reference already exists")
-        
-    # Ensure disbursement does not exceed total amount raised
-    total_disbursed_so_far = sum([d.amount_disbursed for d in request.disbursements])
-    if total_disbursed_so_far + disbursement_in.amount_disbursed > request.amount_raised:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Disbursement limit exceeded. The campaign raised ₦{request.amount_raised:,.2f}, and ₦{total_disbursed_so_far:,.2f} has already been disbursed. You cannot disburse more than the remaining ₦{(request.amount_raised - total_disbursed_so_far):,.2f}."
-        )
-        
-    new_disbursement = models.Disbursement(
-        request_id=disbursement_in.request_id,
-        admin_id=admin.admin_id,
-        recipient_type=disbursement_in.recipient_type,
-        recipient_name=disbursement_in.recipient_name,
-        amount_disbursed=disbursement_in.amount_disbursed,
-        payment_reference=disbursement_in.payment_reference,
-        disbursement_status="disbursed",
-        disbursement_notes=disbursement_in.disbursement_notes
-    )
-    db.add(new_disbursement)
-    
-    total_after_disbursement = total_disbursed_so_far + disbursement_in.amount_disbursed
-    if request.campaign_status == "funded" and total_after_disbursement >= request.amount_raised:
-        request.campaign_status = "closed"
-        request.status = "completed"  # legacy compatibility mirror
-        
-    # Notify student
-    student_user_id = request.student.user.user_id
-    student_notif = models.Notification(
-        user_id=student_user_id,
-        title="Disbursement Processed",
-        message=f"A disbursement of ₦{disbursement_in.amount_disbursed:,.2f} has been processed for your request '{request.title}' directly to {disbursement_in.recipient_name} ({disbursement_in.recipient_type.replace('_', ' ').title()}). Ref: {disbursement_in.payment_reference}."
-    )
-    db.add(student_notif)
-    
-    log_admin_activity(db, current_user, "create_disbursement", "disbursement", None, disbursement_in.payment_reference)
-    db.commit()
-    db.refresh(new_disbursement)
-    return new_disbursement
+    request = lock_campaign(db, disbursement_in.request_id)
+    if request.application_status != "approved" or request.campaign_status not in {"active", "funded"}:
+        raise HTTPException(409, "Disbursements require an approved active or funded campaign")
+    raised, paid, reserved = balances(db, request)
+    if disbursement_in.amount_disbursed > raised - reserved:
+        raise HTTPException(409, "Disbursement exceeds the unspent verified balance")
+    if db.query(models.Disbursement).filter_by(payment_reference=disbursement_in.payment_reference).first():
+        raise HTTPException(409, "A disbursement with this payment reference already exists")
+    from ..disbursement_policy import validate_provider
+    validate_provider(request.purpose, disbursement_in.recipient_type)
+    if disbursement_in.recipient_name.strip().casefold() == request.student.user.full_name.strip().casefold():
+        raise HTTPException(422, "The recipient must be a verified institutional/provider recipient, not the student")
+    values = disbursement_in.model_dump(exclude={"recipient_confirmed", "payment_date"})
+    record = models.Disbursement(**values, admin_id=admin.admin_id,
+        approved_purpose=request.purpose, recipient_confirmed_at=datetime.datetime.utcnow(),
+        policy_version="institutional-v1", disbursement_status="pending",
+        disbursed_at=(disbursement_in.payment_date.astimezone(datetime.timezone.utc).replace(tzinfo=None) if disbursement_in.payment_date.tzinfo else disbursement_in.payment_date))
+    db.add(record)
+    db.flush()
+    db.add(models.Notification(user_id=request.student.user_id, title="Provider Payment Awaiting Evidence",
+        message=f"Support request #{request.request_id}: an external provider payment record awaits evidence. CampusAid did not execute a transfer."))
+    log_admin_activity(db, current_user, "create_disbursement", "disbursement", record.disbursement_id, "Institutional provider verified; purpose and reason retained on restricted record")
+    return record
 
 @router.get("/disbursements", response_model=list[schemas.DisbursementOut])
 def get_all_disbursements(
@@ -836,32 +738,37 @@ def get_campaign_disbursements(
     ).order_by(models.Disbursement.disbursed_at.desc()).all()
 
 @router.post("/disbursements/{id}/evidence", response_model=schemas.DisbursementOut, dependencies=[Depends(rate_limit_upload)])
-def upload_disbursement_evidence(
-    id: int,
-    file: UploadFile = File(...),
-    current_user: models.User = Depends(auth.get_current_super_admin),
-    db: Session = Depends(get_db)
-):
-    get_admin_record(current_user, db)
-    disbursement = db.query(models.Disbursement).filter(models.Disbursement.disbursement_id == id).first()
-    if not disbursement:
-        raise HTTPException(status_code=404, detail="Disbursement record not found")
-        
-    # Validate file format and size
+@financial_transaction
+def upload_disbursement_evidence(id: int, file: UploadFile = File(...), current_user: models.User = Depends(auth.get_current_super_admin), db: Session = Depends(get_db)):
+    auth.get_current_super_admin(auth.get_current_admin(current_user), db)
+    link = db.query(models.Disbursement.request_id).filter_by(disbursement_id=id).first()
+    if not link:
+        raise HTTPException(404, "Disbursement record not found")
+    request = lock_campaign(db, link.request_id)
+    record = db.query(models.Disbursement).filter_by(disbursement_id=id).populate_existing().with_for_update().first()
+    if record.evidence_storage_key:
+        return record
     validate_upload_file(file)
-
     asset = upload_private_document(file, folder="disbursement_evidence")
-    disbursement.evidence_storage_key = asset["storage_key"]
-    disbursement.evidence_storage_resource_type = asset["storage_resource_type"]
-    disbursement.evidence_storage_format = asset["storage_format"]
-    disbursement.evidence_storage_version = asset["storage_version"]
-    log_admin_activity(db, current_user, "upload_disbursement_evidence", "disbursement", disbursement.disbursement_id)
-    db.commit()
-    db.refresh(disbursement)
-    return disbursement
+    record.evidence_storage_key = asset["storage_key"]
+    record.evidence_storage_resource_type = asset["storage_resource_type"]
+    record.evidence_storage_format = asset["storage_format"]
+    record.evidence_storage_version = asset["storage_version"]
+    if record.policy_version == "institutional-v1" and record.disbursement_status == "pending":
+        if record.approved_purpose != request.purpose:
+            raise HTTPException(409, "Approved purpose changed; reviewed reconciliation required")
+        record.disbursement_status = "disbursed"
+        db.flush()
+        raised, paid, reserved = balances(db, request)
+        if closure_ready(db, request, raised, paid, reserved):
+            request.campaign_status, request.status = "closed", "completed"
+        db.add(models.Notification(user_id=request.student.user_id, title="External Provider Payment Recorded",
+            message=f"Support request #{request.request_id}: external provider payment evidence is recorded. This is not independent bank settlement or confirmation of support delivery."))
+    log_admin_activity(db, current_user, "upload_disbursement_evidence", "disbursement", record.disbursement_id)
+    return record
 
 
-@router.get("/disbursements/{id}/evidence/access", response_model=schemas.PrivateDocumentAccessOut)
+@router.get("/disbursements/{id}/evidence/access", response_model=schemas.PrivateDocumentAccessOut, response_class=PrivateAccessResponse)
 def access_disbursement_evidence(
     id: int,
     current_user: models.User = Depends(auth.get_current_admin),
@@ -877,7 +784,7 @@ def access_disbursement_evidence(
             disbursement.evidence_storage_resource_type,
         )
     elif disbursement.evidence_file:
-        url, expires_at = disbursement.evidence_file, int(datetime.datetime.now(datetime.timezone.utc).timestamp()) + 300
+        raise HTTPException(410, "Legacy payment evidence is quarantined; arrange secure replacement with an administrator.")
     else:
         raise HTTPException(status_code=404, detail="Disbursement evidence not found")
 
@@ -887,7 +794,7 @@ def access_disbursement_evidence(
 
 
 # ──────────────────────────────────────────────────
-# Super Admin: Invite Link Management
+# Platform Administrator: Invite Link Management
 # ──────────────────────────────────────────────────
 
 @router.post("/invite-links", response_model=schemas.AdminInviteTokenOut, status_code=status.HTTP_201_CREATED)
@@ -895,7 +802,7 @@ def generate_invite_link(
     current_user: models.User = Depends(auth.get_current_super_admin),
     db: Session = Depends(get_db)
 ):
-    """Super admin generates a one-time invite link for new admin registration."""
+    """Platform Administrator generates a one-time invite link for new admin registration."""
     admin = get_admin_record(current_user, db)
 
     token_value = str(uuid.uuid4())
@@ -919,7 +826,7 @@ def list_invite_links(
     current_user: models.User = Depends(auth.get_current_super_admin),
     db: Session = Depends(get_db)
 ):
-    """Super admin lists all invite tokens with their status."""
+    """Platform Administrator lists all invite tokens with their status."""
     get_admin_record(current_user, db)
     return db.query(models.AdminInviteToken).order_by(models.AdminInviteToken.created_at.desc()).all()
 

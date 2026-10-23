@@ -1,12 +1,9 @@
 import os
-from dotenv import load_dotenv
-
-# Load environment variables
-load_dotenv()
+# Database environment selection is centralized in backend.environment.
+# Never load root production .env automatically during local development.
 
 from fastapi import FastAPI, Depends, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import Session
 
 from .database import get_db
@@ -18,6 +15,11 @@ app = FastAPI(
     description="Backend API for disability-related support campaigns for students with physical disabilities",
     version="1.0.0"
 )
+
+from .routes.private_files import router as private_files_router
+from .local_storage import storage_backend
+storage_backend()  # Fail closed on invalid provider/production-local configuration.
+app.include_router(private_files_router)
 
 # CORS Configuration
 environment = os.getenv("ENVIRONMENT", "development").lower()
@@ -48,8 +50,7 @@ app.add_middleware(
 # Ensure uploads folder exists and is mounted
 UPLOAD_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "uploads")
 os.makedirs(UPLOAD_DIR, exist_ok=True)
-if environment != "production":
-    app.mount("/uploads", StaticFiles(directory=UPLOAD_DIR), name="uploads")
+# Private historical uploads are never served by an unauthenticated static mount.
 
 # Include Routers
 app.include_router(auth_router.router)
@@ -57,6 +58,12 @@ app.include_router(students_router.router)
 app.include_router(donors_router.router)
 app.include_router(campaigns_router.router)
 app.include_router(admin_router.router)
+from .routes import records as records_router
+app.include_router(records_router.router)
+from .routes import support, enquiries, fulfillment
+app.include_router(support.router)
+app.include_router(enquiries.router)
+app.include_router(fulfillment.router)
 
 # General notification endpoints
 @app.get("/notifications", response_model=list[schemas.NotificationOut], tags=["Notifications"])

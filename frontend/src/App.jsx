@@ -1,4 +1,5 @@
 import React from 'react';
+import { PageLoader } from './components/Loading';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
@@ -17,6 +18,7 @@ import NotFoundPage from './pages/NotFoundPage';
 // Student pages
 import StudentDashboard from './pages/StudentDashboard';
 import RequestForm from './pages/RequestForm';
+import Enquiries from './pages/Enquiries';
 import UploadDocs from './pages/UploadDocs';
 import RequestStatus from './pages/RequestStatus';
 
@@ -38,21 +40,11 @@ import AdminReports from './pages/AdminReports';
 import AdminUsers from './pages/AdminUsers';
 import AdminInviteRegisterPage from './pages/AdminInviteRegisterPage';
 
-// Page loader
-const PageLoader = () => (
-  <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center transition-colors duration-300">
-    <div className="text-center space-y-3">
-      <div className="inline-block animate-spin rounded-full h-10 w-10 border-4 border-blue-600 border-t-transparent"></div>
-      <p className="text-xs text-slate-500 dark:text-slate-400 font-semibold">Initializing CampusAid Secure Portal...</p>
-    </div>
-  </div>
-);
-
 // Route Guard Component
 const ProtectedRoute = ({ children, allowedRoles }) => {
   const { user, loading } = useAuth();
 
-  if (loading) return <PageLoader />;
+  if (loading) return <PageLoader fullScreen />;
   if (!user) return <Navigate to="/login" replace />;
 
   if (allowedRoles && !allowedRoles.includes(user.role)) {
@@ -190,6 +182,8 @@ export const App = () => {
             </DashboardRoute>
           } />
 
+          <Route path="/enquiries" element={<DashboardRoute allowedRoles={['student','donor','admin']}><Enquiries /></DashboardRoute>} />
+          <Route path="/enquiries/:id" element={<DashboardRoute allowedRoles={['student','donor','admin']}><Enquiries /></DashboardRoute>} />
           {/* Catch-all */}
           <Route path="*" element={<NotFoundPage />} />
         </Routes>

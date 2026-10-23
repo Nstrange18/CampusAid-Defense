@@ -1,4 +1,4 @@
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 from typing import List, Literal, Optional
 from datetime import datetime
 from decimal import Decimal
@@ -115,6 +115,11 @@ class VerificationDocumentOut(BaseModel):
 
 # Checklist schemas
 class VerificationChecklistBase(BaseModel):
+    @field_validator("student_status_reference", "alternative_reference", mode="before")
+    @classmethod
+    def trim_references(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
     student_identity_confirmed: bool = False
     matric_number_confirmed: bool = False
     department_faculty_confirmed: bool = False
@@ -122,7 +127,10 @@ class VerificationChecklistBase(BaseModel):
     financial_need_confirmed: bool = False
     disability_evidence_confirmed: bool = False
     support_need_confirmed: bool = False
-    evidence_pathway: Optional[str] = None
+    evidence_pathway: Optional[Literal["medical_professional", "government_certificate", "university_support_office", "accessibility_assessment", "approved_alternative"]] = None
+    student_status_pathway: Optional[Literal["student_id_card", "matriculation_evidence", "admission_registration", "previously_verified"]] = None
+    student_status_reference: Optional[str] = Field(None, min_length=20, max_length=500)
+    alternative_reference: Optional[str] = Field(None, min_length=20, max_length=500)
     requested_amount_reasonable: bool = False
     duplicate_support_checked: bool = False
     decision_recorded: bool = False
@@ -131,6 +139,10 @@ class VerificationChecklistCreate(VerificationChecklistBase):
     pass
 
 class VerificationChecklistOut(VerificationChecklistBase):
+    # Preserve readable historical metadata; new input is restricted above.
+    evidence_pathway: Optional[str] = None
+    alternative_authorized_by: Optional[int] = None
+    alternative_authorized_at: Optional[datetime] = None
     checklist_id: int
     request_id: int
     admin_id: Optional[int]
@@ -141,23 +153,52 @@ class VerificationChecklistOut(VerificationChecklistBase):
 
 # Request schemas
 class FundraisingRequestCreate(BaseModel):
-    title: str
-    description: str
+    @field_validator("amount_needed", mode="before")
+    @classmethod
+    def canonical_amount(cls, value):
+        import re
+        text = str(value).strip()
+        if not re.fullmatch(r"(?:0|[1-9][0-9]{0,9})(?:\.[0-9]{1,2})?", text):
+            raise ValueError("Enter a positive amount up to 9,999,999,999.99 with at most two decimal places")
+        return text
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def trim_strings(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
+    @model_validator(mode="after")
+    def validate_private_and_public_groups(self):
+        import re
+        bank = (self.student_bank_name, self.student_account_name, self.student_account_number)
+        if any(bank):
+            if not all(bank):
+                raise ValueError("Private bank details are optional; if provided, complete all three fields")
+            if len(self.student_bank_name) > 100 or len(self.student_account_name) > 150 or not re.fullmatch(r"[0-9]{10}", self.student_account_number):
+                raise ValueError("Use a bank name up to 100 characters, account name up to 150, and exactly 10 account-number digits")
+        if self.public_story and len(self.public_story) < 20:
+            raise ValueError("Public story must contain 20–3000 characters when provided")
+        if self.public_consent and not self.public_story:
+            raise ValueError("Provide a public story before consenting to publication; private applications do not require consent")
+        return self
+
+    title: str = Field(..., min_length=1, max_length=150)
+    description: str = Field(..., min_length=10, max_length=5000)
     amount_needed: Decimal = Field(..., gt=0, max_digits=12, decimal_places=2)
-    purpose: str
-    reason_for_request: str
-    urgency_level: str  # low, medium, high
+    purpose: str = Field(..., min_length=1, max_length=100)
+    reason_for_request: str = Field(..., min_length=20, max_length=5000)
+    urgency_level: Literal["low", "medium", "high"]
     student_bank_name: Optional[str] = None
     student_account_name: Optional[str] = None
     student_account_number: Optional[str] = None
     parent_or_guardian_occupation: Optional[str] = None  # legacy
     previous_support_received: Optional[str] = None  # legacy
-    supporting_statement: str
-    support_need_description: str
-    functional_impact: str
-    requested_support_type: str
-    public_story: Optional[str] = None
-    public_display_preference: str = "first_name_initial"
+    supporting_statement: str = Field(..., min_length=20, max_length=5000)
+    support_need_description: str = Field(..., min_length=20, max_length=5000)
+    functional_impact: str = Field(..., min_length=20, max_length=5000)
+    requested_support_type: str = Field(..., min_length=1, max_length=100)
+    public_story: Optional[str] = Field(None, max_length=3000)
+    public_display_preference: Literal["first_name_initial", "full_name", "anonymous"] = "first_name_initial"
     public_consent: bool = False
 
 class FundraisingRequestUpdate(BaseModel):
@@ -181,6 +222,9 @@ class FundraisingRequestUpdate(BaseModel):
     public_consent: Optional[bool] = None
 
 class FundraisingRequestOut(BaseModel):
+    fulfillment_status: Optional[str] = None
+    fulfillment_note: Optional[str] = None
+    fulfilled_at: Optional[datetime] = None
     request_id: int
     student_id: int
     title: str
@@ -252,6 +296,13 @@ class DonationRecordCreate(BaseModel):
     amount: Decimal = Field(..., gt=0, max_digits=12, decimal_places=2)
     transaction_reference: str
 
+    @field_validator("transaction_reference")
+    @classmethod
+    def reference_required(cls, value):
+        if not value.strip():
+            raise ValueError("Payment reference is required")
+        return value.strip()
+
 
 class DonationRequestSummaryOut(BaseModel):
     request_id: int
@@ -296,6 +347,7 @@ class ReportOut(ReportCreate):
 
 # Notification schemas
 class NotificationOut(BaseModel):
+    enquiry_id: Optional[int] = None
     notification_id: int
     user_id: int
     title: str
@@ -309,14 +361,39 @@ class NotificationOut(BaseModel):
 
 # Disbursement schemas
 class DisbursementCreate(BaseModel):
+    model_config = {"extra": "forbid", "str_strip_whitespace": True}
     request_id: int
-    recipient_type: str  # school, hostel, hospital, vendor, student_exception
+    recipient_type: Literal["school", "hostel", "hospital", "vendor", "transport", "institutional_service"]
+    recipient_confirmed: bool
+    recipient_verification: str = Field(..., min_length=20, max_length=1000)
+    payment_reason: str = Field(..., min_length=20, max_length=1000)
+    payment_date: datetime
     recipient_name: str
     amount_disbursed: Decimal = Field(..., gt=0, max_digits=12, decimal_places=2)
     payment_reference: str
     disbursement_notes: Optional[str] = None
 
+    @field_validator("payment_reference", "recipient_name")
+    @classmethod
+    def nonempty_payment_fields(cls, value):
+        if not value.strip():
+            raise ValueError("Recipient and payment reference must not be blank")
+        return value.strip()
+
+    @model_validator(mode="after")
+    def verified_provider(self):
+        if not self.recipient_confirmed:
+            raise ValueError("Confirm the verified institutional/provider recipient; direct student payments are prohibited")
+        from datetime import timezone
+        if (self.payment_date.astimezone(timezone.utc).replace(tzinfo=None) if self.payment_date.tzinfo else self.payment_date) > datetime.now(timezone.utc).replace(tzinfo=None):
+            raise ValueError("External payment date cannot be in the future")
+        return self
+
 class DisbursementOut(BaseModel):
+    approved_purpose: Optional[str] = None
+    payment_reason: Optional[str] = None
+    recipient_verification: Optional[str] = None
+    policy_version: Optional[str] = None
     disbursement_id: int
     request_id: int
     admin_id: Optional[int] = None

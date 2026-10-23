@@ -1,10 +1,13 @@
+import { ContentSkeleton } from '../components/Loading';
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
+import { formatMoney, sumMoney } from '../utils/money';
 import { api } from '../api';
 import { FileText, AlertTriangle, PlusCircle, CheckCircle, Clock, XCircle, HeartHandshake, UploadCloud } from 'lucide-react';
 
 export const StudentDashboard = () => {
   const [requests, setRequests] = useState([]);
+  const [savedDraft, setSavedDraft] = useState(null);
   const [loading, setLoading] = useState(true);
 
   const lifecycleStatus = (request) => request.application_status === 'approved'
@@ -15,6 +18,7 @@ export const StudentDashboard = () => {
     const fetchRequests = async () => {
       try {
         const data = await api.get("/students/requests");
+        setSavedDraft(await api.get("/students/support-draft"));
         setRequests(data);
       } catch (err) {
         console.error("Failed to load requests:", err);
@@ -48,14 +52,16 @@ export const StudentDashboard = () => {
       case 'closed':
         return <span className="px-2.5 py-1 text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 rounded-lg uppercase">Closed</span>;
       default:
-        return <span className="px-2.5 py-1 text-xs font-semibold bg-slate-50 dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-lg uppercase">{status}</span>;
+        return <span className="px-2.5 py-1 text-xs font-semibold bg-slate-50 dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-lg uppercase break-words">{status?.replaceAll('_', ' ')}</span>;
     }
   };
 
-  const activeRequest = requests.find(r => ['submitted', 'under_review', 'changes_requested', 'approved'].includes(r.application_status) && !['closed', 'cancelled'].includes(r.campaign_status));
+  const activeRequest = requests.find(r => ['submitted', 'awaiting_institutional_verification', 'under_review', 'changes_requested', 'approved'].includes(r.application_status) && !['closed', 'cancelled'].includes(r.campaign_status));
 
   return (
     <div className="space-y-8 animate-fade-in">
+      {savedDraft?.revision > 0 && !savedDraft.submitted_at && <Link to="/student/requests/new" className="block p-4 border rounded-xl font-semibold underline">Resume saved support request draft</Link>}
+      <div className="space-y-2">{requests.filter(r=>r.application_status==='approved').map(r=><Link className="block underline" key={r.request_id} to={`/enquiries?type=support_delivery&related=${r.request_id}`}>Ask About My Support — {r.title}</Link>)}</div>
       {/* Alert if pending and needs documents */}
       {activeRequest && activeRequest.application_status === 'submitted' && activeRequest.documents.length === 0 && (
         <div className="p-4 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/30 text-amber-800 dark:text-amber-300 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm transition-colors duration-300">
@@ -90,7 +96,7 @@ export const StudentDashboard = () => {
         <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-2 transition-colors duration-300">
           <p className="text-xs text-slate-500 dark:text-slate-400 font-semibold">Total Amount Raised</p>
           <p className="text-3xl font-black text-slate-800 dark:text-slate-100">
-            ₦{requests.reduce((sum, r) => sum + r.amount_raised, 0).toLocaleString()}
+            ₦{formatMoney(sumMoney(requests.map(r => r.amount_raised)))}
           </p>
         </div>
       </div>
@@ -98,23 +104,20 @@ export const StudentDashboard = () => {
       {/* Actions & Applications */}
       <div className="space-y-4">
         <div className="flex items-center justify-between">
-          <h3 className="font-bold text-slate-800 dark:text-slate-100 text-base">Your Fundraising Applications</h3>
+          <h3 className="font-bold text-slate-800 dark:text-slate-100 text-base">Your Support Requests</h3>
           {!activeRequest && (
             <Link
               to="/student/requests/new"
               className="flex items-center gap-1.5 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-blue-500/10"
             >
               <PlusCircle className="h-4 w-4" />
-              Apply for Aid
+              New Support Request
             </Link>
           )}
         </div>
 
         {loading ? (
-          <div className="text-center py-12">
-            <div className="inline-block animate-spin rounded-full h-8 w-8 border-4 border-blue-500 border-t-transparent mb-2"></div>
-            <p className="text-sm text-slate-500 dark:text-slate-400">Loading requests...</p>
-          </div>
+          <ContentSkeleton variant="dashboard" message="Loading requests" />
         ) : requests.length === 0 ? (
           <div className="bg-white dark:bg-slate-900 p-12 text-center rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm max-w-md mx-auto space-y-4 transition-colors duration-300">
             <FileText className="h-12 w-12 text-slate-300 dark:text-slate-600 mx-auto" />
@@ -146,7 +149,7 @@ export const StudentDashboard = () => {
                       
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1">
                         {getStatusBadge(lifecycleStatus(r))}
-                        <span className="text-xs text-slate-600 dark:text-slate-300 font-medium">Goal: ₦{r.amount_needed.toLocaleString()}</span>
+                        <span className="text-xs text-slate-600 dark:text-slate-300 font-medium">Goal: ₦{formatMoney(r.amount_needed)}</span>
                       </div>
                     </div>
                   </div>
@@ -155,7 +158,7 @@ export const StudentDashboard = () => {
                     <div className="space-y-1 w-2/3 sm:w-36 text-left sm:text-right">
                       <div className="flex justify-between sm:justify-end text-[10px] font-bold text-slate-500 dark:text-slate-400 gap-1.5">
                         <span>{percent}% funded</span>
-                        <span>₦{r.amount_raised.toLocaleString()} raised</span>
+                        <span>₦{formatMoney(r.amount_raised)} raised</span>
                       </div>
                       <div className="w-full bg-slate-100 dark:bg-slate-850 rounded-full h-1.5 border border-slate-200 dark:border-slate-800 overflow-hidden transition-colors">
                         <div className="bg-blue-600 h-full rounded-full" style={{ width: `${percent}%` }} />
@@ -163,7 +166,7 @@ export const StudentDashboard = () => {
                     </div>
 
                     <div className="flex gap-2">
-                      {['submitted', 'changes_requested'].includes(r.application_status) && (
+                      {['submitted', 'awaiting_institutional_verification', 'changes_requested'].includes(r.application_status) && (
                         <Link
                           to={`/student/requests/${r.request_id}/upload`}
                           className="px-3.5 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-lg text-xs font-bold transition-all border border-slate-200/80 dark:border-slate-700"
@@ -172,7 +175,7 @@ export const StudentDashboard = () => {
                         </Link>
                       )}
                       <Link
-                        to={`/student/requests/${r.request_id}/status`}
+                        to={r.application_status === 'draft' ? '/student/requests/new' : `/student/requests/${r.request_id}/status`}
                         className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold transition-all shadow-sm"
                       >
                         View Status

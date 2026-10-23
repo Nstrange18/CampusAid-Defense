@@ -14,6 +14,11 @@ depends_on: Union[str, Sequence[str], None] = None
 
 def upgrade() -> None:
     bind = op.get_bind()
+    inspector = sa.inspect(bind)
+    if inspector.has_table("fundraising_requests"):
+        existing = {column["name"] for column in inspector.get_columns("fundraising_requests")}
+        if not {"parent_or_guardian_occupation", "previous_support_received"}.issubset(existing):
+            raise RuntimeError("Unsupported request schema: legacy compatibility columns missing; review before migrating")
     Base.metadata.create_all(bind=bind)
     inspector = sa.inspect(bind)
     request_columns = {column["name"]: column for column in inspector.get_columns("fundraising_requests")}
@@ -32,8 +37,10 @@ def upgrade() -> None:
             "public_display_preference": sa.Column("public_display_preference", sa.String(), nullable=False, server_default="first_name_initial"),
             "public_consent": sa.Column("public_consent", sa.Boolean(), nullable=False, server_default=sa.false()),
             "public_consent_at": sa.Column("public_consent_at", sa.DateTime(), nullable=True),
-            "application_status": sa.Column("application_status", sa.String(), nullable=False, server_default="submitted"),
-            "campaign_status": sa.Column("campaign_status", sa.String(), nullable=False, server_default="unpublished"),
+            # Leave old rows genuinely missing until _03 maps their legacy status.
+            # _06 installs the final NOT NULL/server-default contract afterwards.
+            "application_status": sa.Column("application_status", sa.String(), nullable=True),
+            "campaign_status": sa.Column("campaign_status", sa.String(), nullable=True),
         }
         for name, column in additions.items():
             if name not in request_columns:

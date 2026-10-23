@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { ContentSkeleton } from '../components/Loading';
 import { api } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { Users, Search, Calendar, Shield, User, Heart, LinkIcon, Copy, Check, Clock, XCircle, CheckCircle2, Plus, Ban, RotateCcw, Trash2, ShieldCheck, ShieldX, Activity, RefreshCw, Loader2 } from 'lucide-react';
@@ -72,7 +73,7 @@ export const AdminUsers = () => {
     fetchUsers();
   }, []);
 
-  // Fetch invite links for super admins
+  // Fetch invite links for Platform Administrators
   useEffect(() => {
     if (!isSuperAdmin) return;
     fetchInvites();
@@ -123,7 +124,7 @@ export const AdminUsers = () => {
       confirmLabel: "Suspend",
     });
     if (reason === null) return;
-    runUserAction(`suspend-${target.user_id}`, () => api.suspendUser(target.user_id, reason || "Suspended by super admin"));
+    runUserAction(`suspend-${target.user_id}`, () => api.suspendUser(target.user_id, reason || "Suspended by Platform Administrator"));
   };
 
   const handleReactivateUser = async (target) => {
@@ -134,7 +135,7 @@ export const AdminUsers = () => {
       confirmClassName: "bg-emerald-600 hover:bg-emerald-700 text-white",
     });
     if (!confirmed) return;
-    runUserAction(`reactivate-${target.user_id}`, () => api.reactivateUser(target.user_id, "Reactivated by super admin"));
+    runUserAction(`reactivate-${target.user_id}`, () => api.reactivateUser(target.user_id, "Reactivated by Platform Administrator"));
   };
 
   const handlePromoteUser = async (target) => {
@@ -319,7 +320,7 @@ export const AdminUsers = () => {
     const superAdmin = user.role === 'admin' && (user.is_super_admin || user.details?.is_super_admin);
     switch (user.role) {
       case 'admin':
-        return <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[9px] font-bold bg-indigo-50 dark:bg-indigo-950/20 text-indigo-700 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-900/30 rounded uppercase"><Shield className="h-2.5 w-2.5" /> {superAdmin ? 'Super Admin' : 'Admin'}</span>;
+        return <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[9px] font-bold bg-indigo-50 dark:bg-indigo-950/20 text-indigo-700 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-900/30 rounded uppercase"><Shield className="h-2.5 w-2.5" /> {superAdmin ? 'Platform Administrator' : 'Admin'}</span>;
       case 'student':
         return <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[9px] font-bold bg-blue-50 dark:bg-blue-955/20 text-blue-700 dark:text-blue-400 border border-blue-200 dark:border-blue-800/30 rounded uppercase"><User className="h-2.5 w-2.5" /> Student</span>;
       case 'donor':
@@ -384,10 +385,7 @@ export const AdminUsers = () => {
       </div>
 
       {loading ? (
-        <div className="text-center py-12">
-          <div className="inline-block animate-spin rounded-full h-8 w-8 border-4 border-blue-500 border-t-transparent mb-2"></div>
-          <p className="text-sm text-slate-500 dark:text-slate-400">Loading user records...</p>
-        </div>
+        <ContentSkeleton variant="table" message="Loading user records" />
       ) : filteredUsers.length === 0 ? (
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-12 text-center rounded-2xl max-w-md mx-auto space-y-2 transition-colors duration-300">
           <Users className="h-10 w-10 text-slate-400 dark:text-slate-655 mx-auto" />
@@ -511,7 +509,7 @@ export const AdminUsers = () => {
         </>
       )}
 
-      {/* Super Admin: Invite Management Section */}
+      {/* Platform Administrator: Invite Management Section */}
       {isSuperAdmin && (
         <div className="space-y-4 pt-6 mt-6 border-t-2 border-dashed border-slate-200 dark:border-slate-800">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">

@@ -1,5 +1,5 @@
 import datetime
-from sqlalchemy import Column, Integer, String, Text, Numeric, Boolean, DateTime, ForeignKey
+from sqlalchemy import Column, Integer, String, Text, Numeric, Boolean, DateTime, ForeignKey, false
 from sqlalchemy.orm import relationship
 from .database import Base
 
@@ -62,11 +62,11 @@ class Administrator(Base):
     user_id = Column(Integer, ForeignKey("users.user_id", ondelete="CASCADE"), nullable=False)
     staff_id = Column(String, unique=True, index=True, nullable=False)
     position = Column(String, nullable=False)
-    is_super_admin = Column(Boolean, default=False)
+    is_super_admin = Column(Boolean, default=False)  # Platform Administrator privilege; legacy field name
 
     # Relationships
     user = relationship("User", back_populates="admin")
-    checklists = relationship("VerificationChecklist", back_populates="admin")
+    checklists = relationship("VerificationChecklist", back_populates="admin", foreign_keys="VerificationChecklist.admin_id")
     donation_accounts = relationship("DonationAccount", back_populates="admin")
     reports = relationship("Report", back_populates="admin")
     verified_donations = relationship("DonationRecord", back_populates="verifier")
@@ -99,13 +99,17 @@ class FundraisingRequest(Base):
     functional_impact = Column(Text, nullable=True)
     requested_support_type = Column(String, nullable=True)
     public_story = Column(Text, nullable=True)
-    public_display_preference = Column(String, default="first_name_initial")
-    public_consent = Column(Boolean, default=False)
+    public_display_preference = Column(String, nullable=False, default="first_name_initial", server_default="first_name_initial")
+    public_consent = Column(Boolean, nullable=False, default=False, server_default=false())
     public_consent_at = Column(DateTime, nullable=True)
-    application_status = Column(String, default="submitted")  # submitted, under_review, changes_requested, approved, rejected, withdrawn
-    campaign_status = Column(String, default="unpublished")  # unpublished, active, paused, funded, closed, cancelled
+    application_status = Column(String, nullable=False, default="submitted", server_default="submitted")  # submitted, under_review, changes_requested, approved, rejected, withdrawn
+    campaign_status = Column(String, nullable=False, default="unpublished", server_default="unpublished")  # unpublished, active, paused, funded, closed, cancelled
     admin_decision_reason = Column(Text, nullable=True)
     date_submitted = Column(DateTime, default=datetime.datetime.utcnow)
+    fulfillment_status = Column(String(30), nullable=True)
+    fulfillment_note = Column(Text, nullable=True)
+    fulfilled_at = Column(DateTime, nullable=True)
+    fulfilled_by = Column(Integer, ForeignKey("administrators.admin_id", ondelete="SET NULL"), nullable=True)
 
     # Relationships
     student = relationship("Student", back_populates="requests")
@@ -128,6 +132,10 @@ class VerificationDocument(Base):
     storage_version = Column(Integer, nullable=True)
     upload_date = Column(DateTime, default=datetime.datetime.utcnow)
 
+    @property
+    def private_access_available(self):
+        return bool(self.storage_key)
+
     # Relationships
     request = relationship("FundraisingRequest", back_populates="documents")
 
@@ -143,9 +151,14 @@ class VerificationChecklist(Base):
     department_faculty_confirmed = Column(Boolean, default=False)
     documents_reviewed = Column(Boolean, default=False)
     financial_need_confirmed = Column(Boolean, default=False)
-    disability_evidence_confirmed = Column(Boolean, default=False)
-    support_need_confirmed = Column(Boolean, default=False)
+    disability_evidence_confirmed = Column(Boolean, nullable=False, default=False, server_default=false())
+    support_need_confirmed = Column(Boolean, nullable=False, default=False, server_default=false())
     evidence_pathway = Column(String, nullable=True)
+    student_status_pathway = Column(String(40), nullable=True)
+    student_status_reference = Column(String(500), nullable=True)
+    alternative_reference = Column(String(500), nullable=True)
+    alternative_authorized_by = Column(Integer, ForeignKey("administrators.admin_id", name="fk_checklist_alternative_authorizer", ondelete="SET NULL"), nullable=True)
+    alternative_authorized_at = Column(DateTime, nullable=True)
     requested_amount_reasonable = Column(Boolean, default=False)
     duplicate_support_checked = Column(Boolean, default=False)
     decision_recorded = Column(Boolean, default=False)
@@ -153,7 +166,7 @@ class VerificationChecklist(Base):
 
     # Relationships
     request = relationship("FundraisingRequest", back_populates="checklist")
-    admin = relationship("Administrator", back_populates="checklists")
+    admin = relationship("Administrator", back_populates="checklists", foreign_keys=[admin_id])
 
 
 class DonationAccount(Base):
@@ -198,7 +211,7 @@ class DonationRecord(Base):
 
     @property
     def proof_access_available(self):
-        return bool(self.proof_storage_key or self.proof_file)
+        return bool(self.proof_storage_key)
 
 
 class Report(Base):
@@ -223,6 +236,7 @@ class Notification(Base):
     message = Column(Text, nullable=False)
     is_read = Column(Boolean, default=False)
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
+    enquiry_id = Column(Integer, ForeignKey("enquiries.enquiry_id", ondelete="SET NULL"), nullable=True)
 
     # Relationships
     user = relationship("User", back_populates="notifications")
@@ -237,7 +251,7 @@ class Disbursement(Base):
     recipient_type = Column(String, nullable=False)  # school, hostel, hospital, vendor, student_exception
     recipient_name = Column(String, nullable=False)
     amount_disbursed = Column(Numeric(12, 2), nullable=False)
-    payment_reference = Column(String, nullable=False)
+    payment_reference = Column(String, nullable=False, index=True, unique=True)
     evidence_file = Column(String, nullable=True)  # legacy URL; do not expose directly
     evidence_storage_key = Column(String, nullable=True)
     evidence_storage_resource_type = Column(String, nullable=True)
@@ -246,6 +260,11 @@ class Disbursement(Base):
     disbursement_status = Column(String, default="disbursed")  # pending, disbursed, failed
     disbursement_notes = Column(Text, nullable=True)
     disbursed_at = Column(DateTime, default=datetime.datetime.utcnow)
+    approved_purpose = Column(String, nullable=True)
+    payment_reason = Column(Text, nullable=True)
+    recipient_verification = Column(Text, nullable=True)
+    recipient_confirmed_at = Column(DateTime, nullable=True)
+    policy_version = Column(String(30), nullable=True)
 
     # Relationships
     request = relationship("FundraisingRequest", back_populates="disbursements")
@@ -253,7 +272,7 @@ class Disbursement(Base):
 
     @property
     def evidence_access_available(self):
-        return bool(self.evidence_storage_key or self.evidence_file)
+        return bool(self.evidence_storage_key)
 
 
 class AdminInviteToken(Base):
@@ -298,3 +317,40 @@ class RefreshToken(Base):
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
 
     user = relationship("User", back_populates="refresh_tokens")
+
+
+class SupportDraft(Base):
+    __tablename__ = "support_request_drafts"
+    student_id = Column(Integer, ForeignKey("students.student_id", ondelete="CASCADE"), primary_key=True)
+    payload = Column(Text, nullable=False, default="{}")
+    request_id = Column(Integer, ForeignKey("fundraising_requests.request_id"), nullable=True)
+    revision = Column(Integer, nullable=False, default=1)
+    updated_at = Column(DateTime, nullable=False, default=datetime.datetime.utcnow)
+    submitted_at = Column(DateTime, nullable=True)
+
+
+class Enquiry(Base):
+    __tablename__ = "enquiries"
+    enquiry_id = Column(Integer, primary_key=True)
+    enquiry_type = Column(String(30), nullable=False)
+    donation_id = Column(Integer, ForeignKey("donation_records.donation_id"), nullable=True)
+    request_id = Column(Integer, ForeignKey("fundraising_requests.request_id"), nullable=False)
+    owner_id = Column(Integer, ForeignKey("users.user_id"), nullable=False)
+    status = Column(String(20), nullable=False, default="open")
+    resolution = Column(Text, nullable=True)
+    created_at = Column(DateTime, nullable=False, default=datetime.datetime.utcnow)
+    updated_at = Column(DateTime, nullable=False, default=datetime.datetime.utcnow)
+
+
+class EnquiryMessage(Base):
+    __tablename__ = "enquiry_messages"
+    message_id = Column(Integer, primary_key=True)
+    enquiry_id = Column(Integer, ForeignKey("enquiries.enquiry_id"), nullable=False)
+    sender_id = Column(Integer, ForeignKey("users.user_id"), nullable=False)
+    message = Column(Text, nullable=False)
+    client_key = Column(String(80), nullable=False, unique=True)
+    created_at = Column(DateTime, nullable=False, default=datetime.datetime.utcnow)
+    storage_key = Column(String, nullable=True)
+    storage_resource_type = Column(String, nullable=True)
+    storage_format = Column(String, nullable=True)
+    storage_version = Column(Integer, nullable=True)

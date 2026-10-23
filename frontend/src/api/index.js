@@ -117,10 +117,11 @@ async function request(path, options = {}) {
     throw new Error(errorDetail);
   }
 
-  return response.json();
+  return options.asBlob ? response.blob() : response.json();
 }
 
 export const api = {
+  download: (path) => request(path, { method: "GET", asBlob: true }),
   get: (path) => request(path, { method: "GET" }),
   post: (path, body) => request(path, { method: "POST", body }),
   put: (path, body) => request(path, { method: "PUT", body }),
@@ -172,6 +173,26 @@ export const api = {
   },
   
   // Generic upload handler (multipart/form-data)
+  openPrivateFile: async (url) => {
+    const target = new URL(url, API_URL);
+    if (!target.pathname.startsWith('/private-files/')) {
+      window.open(target.href, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    if (target.origin !== new URL(API_URL).origin) throw new Error('Unexpected private storage host');
+    const response = await fetch(target.href, {
+      headers: { Authorization: `Bearer ${localStorage.getItem(ACCESS_TOKEN_KEY) || ''}` },
+      cache: 'no-store',
+    });
+    if (!response.ok) throw new Error('Private evidence download denied or link expired. Reopen the evidence link.');
+    const blobUrl = URL.createObjectURL(await response.blob());
+    const link = document.createElement('a');
+    link.href = blobUrl;
+    link.download = response.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/)?.[1] || 'CampusAid-evidence';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+  },
+
   uploadFile: async (path, file, extraData = {}) => {
     const formData = new FormData();
     formData.append("file", file);

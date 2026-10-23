@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -17,13 +17,32 @@ export const DashboardLayout = ({ children }) => {
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
+  const drawer = useRef(null);
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const previous = document.activeElement;
+    const panel = drawer.current;
+    const controls = () => [...panel.querySelectorAll('a, button, input, select, textarea, [tabindex="0"]')].filter(el => !el.disabled);
+    controls()[0]?.focus();
+    const keyboard = event => {
+      if (event.key === 'Escape') { event.preventDefault(); setMobileMenuOpen(false); }
+      if (event.key === 'Tab') {
+        const items = controls(), first = items[0], last = items.at(-1);
+        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+      }
+    };
+    panel.addEventListener('keydown', keyboard);
+    return () => { panel.removeEventListener('keydown', keyboard); previous?.focus(); };
+  }, [mobileMenuOpen]);
+
   if (!user) {
     navigate('/login');
     return null;
   }
 
   const roleLabel = user.role === 'admin' && user.is_super_admin
-    ? 'Super Admin'
+    ? 'Platform Administrator'
     : user.role;
 
   const handleLogout = () => {
@@ -36,8 +55,9 @@ export const DashboardLayout = ({ children }) => {
       case 'student':
         return [
           { name: 'Dashboard', path: '/student/dashboard', icon: LayoutDashboard },
-          { name: 'New Request', path: '/student/requests/new', icon: PlusCircle },
+          { name: 'New Support Request', path: '/student/requests/new', icon: PlusCircle },
           { name: 'Profile Settings', path: '/profile', icon: User },
+          { name: 'Private Enquiries', path: '/enquiries', icon: Bell },
           { name: 'Notifications', path: '/notifications', icon: Bell },
         ];
       case 'donor':
@@ -46,6 +66,7 @@ export const DashboardLayout = ({ children }) => {
           { name: 'Browse Campaigns', path: '/campaigns', icon: HeartHandshake },
           { name: 'Donation History', path: '/donor/history', icon: History },
           { name: 'Profile Settings', path: '/profile', icon: User },
+          { name: 'Private Enquiries', path: '/enquiries', icon: Bell },
           { name: 'Notifications', path: '/notifications', icon: Bell },
         ];
       case 'admin':
@@ -54,9 +75,10 @@ export const DashboardLayout = ({ children }) => {
           { name: 'Pending Applications', path: '/admin/requests', icon: CheckSquare },
           { name: 'Manage Campaigns', path: '/admin/campaigns', icon: HeartHandshake },
           { name: 'Verify Donations', path: '/admin/donations', icon: DollarSign },
-          { name: 'Reports', path: '/admin/reports', icon: FileBarChart },
+          { name: 'Archive & Reports', path: '/admin/reports', icon: FileBarChart },
           { name: 'Manage Users', path: '/admin/users', icon: Users },
           { name: 'Profile Settings', path: '/profile', icon: User },
+          { name: 'Private Enquiries', path: '/enquiries', icon: Bell },
           { name: 'Notifications', path: '/notifications', icon: Bell },
         ];
       default:
@@ -80,7 +102,7 @@ export const DashboardLayout = ({ children }) => {
     <button
       onClick={toggleTheme}
       className="p-2 text-slate-400 hover:text-blue-500 dark:hover:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-all duration-300 transform active:scale-95 active:rotate-12"
-      title={`Toggle ${theme === 'light' ? 'Dark' : 'Light'} Mode`}
+      aria-label="Toggle color theme" title={`Toggle ${theme === 'light' ? 'Dark' : 'Light'} Mode`}
     >
       {theme === 'light' ? <Moon className="h-5 w-5" /> : <Sun className="h-5 w-5" />}
     </button>
@@ -88,6 +110,7 @@ export const DashboardLayout = ({ children }) => {
 
   return (
     <div className="h-screen bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col lg:flex-row overflow-hidden transition-colors duration-300">
+      <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:z-[100] focus:bg-white focus:p-3">Skip to main content</a>
       {/* Desktop Sidebar */}
       <aside className="hidden lg:flex lg:w-64 lg:h-screen lg:shrink-0 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 flex-col border-r border-slate-200/80 dark:border-slate-900 shadow-xl transition-all duration-300">
         <div className="p-6 flex items-center gap-3 bg-white dark:bg-slate-950 border-b border-slate-200/80 dark:border-slate-900">
@@ -152,7 +175,7 @@ export const DashboardLayout = ({ children }) => {
         <div className="flex items-center gap-2.5">
           <ThemeToggle />
           <button 
-            onClick={() => setMobileMenuOpen(true)}
+            aria-label="Open navigation" aria-expanded={mobileMenuOpen} aria-controls="mobile-navigation" onClick={() => setMobileMenuOpen(true)}
             className="p-1 hover:bg-slate-100 dark:hover:bg-slate-900 rounded-lg transition-colors cursor-pointer"
           >
             <Menu className="h-6 w-6 text-slate-600 dark:text-slate-300" />
@@ -161,12 +184,12 @@ export const DashboardLayout = ({ children }) => {
       </div>
 
       {/* Mobile Drawer */}
-      <div className={`fixed inset-0 z-50 flex lg:hidden transition-all duration-300 ${mobileMenuOpen ? 'pointer-events-auto' : 'pointer-events-none'}`}>
+      <div inert={!mobileMenuOpen} aria-hidden={!mobileMenuOpen} className={`fixed inset-0 z-50 flex lg:hidden transition-all duration-300 ${mobileMenuOpen ? 'pointer-events-auto' : 'pointer-events-none'}`}>
         <div 
           className={`fixed inset-0 bg-slate-950/60 backdrop-blur-sm transition-opacity duration-300 ${mobileMenuOpen ? 'opacity-100' : 'opacity-0'}`}
           onClick={() => setMobileMenuOpen(false)}
         />
-        <aside className={`relative flex flex-col w-4/5 max-w-xs bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border-r border-slate-200 dark:border-slate-900 h-full shadow-2xl p-6 transition-transform duration-300 z-50 ${
+        <aside ref={drawer} id="mobile-navigation" role="dialog" aria-modal="true" aria-label="Navigation" className={`relative flex flex-col w-4/5 max-w-xs bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border-r border-slate-200 dark:border-slate-900 h-full shadow-2xl p-6 transition-transform duration-300 z-50 ${
           mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
         }`}>
           <div className="flex items-center justify-between mb-8">
@@ -175,7 +198,7 @@ export const DashboardLayout = ({ children }) => {
               <span className="font-bold text-lg">CampusAid</span>
             </div>
             <button 
-              onClick={() => setMobileMenuOpen(false)}
+              aria-label="Close navigation" onClick={() => setMobileMenuOpen(false)}
               className="p-1 hover:bg-slate-100 dark:hover:bg-slate-900 rounded-lg transition-colors cursor-pointer"
             >
               <X className="h-6 w-6 text-slate-600 dark:text-slate-300" />
@@ -226,7 +249,7 @@ export const DashboardLayout = ({ children }) => {
       </div>
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
+      <div inert={mobileMenuOpen} className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
         {/* Top Header */}
         <header className="hidden lg:flex items-center justify-between px-8 py-4 bg-white dark:bg-slate-900 border-b border-slate-200/80 dark:border-slate-800 shadow-sm transition-colors duration-300">
           <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100 capitalize">{getPageTitle()}</h2>
@@ -254,7 +277,7 @@ export const DashboardLayout = ({ children }) => {
         </div>
 
         {/* Scrollable Page Body */}
-        <main className="flex-1 overflow-y-auto px-4 lg:px-8 py-6 max-w-7xl w-full mx-auto">
+        <main id="main-content" tabIndex={-1} className="flex-1 overflow-y-auto px-4 lg:px-8 py-6 max-w-7xl w-full mx-auto">
           {children}
         </main>
       </div>

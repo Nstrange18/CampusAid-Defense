@@ -1,5 +1,9 @@
 import React, { useState, useEffect } from 'react';
+import { ContentSkeleton } from '../components/Loading';
 import { api } from '../api';
+import { AdminRecords } from './AdminRecords';
+import { snapshotTotals } from '../utils/recordFilters';
+import { formatMoney } from '../utils/money';
 import { FileBarChart, Plus, Check, Calendar, FileText, Sparkles } from 'lucide-react';
 
 export const AdminReports = () => {
@@ -44,7 +48,7 @@ export const AdminReports = () => {
         report_type: reportType,
         report_description: description
       });
-      setSuccess("Report generated successfully!");
+      setSuccess("Report note saved successfully!");
       setDescription("");
       fetchReports();
     } catch (err) {
@@ -56,10 +60,11 @@ export const AdminReports = () => {
 
   return (
     <div className="space-y-6">
+      <AdminRecords onReportSaved={fetchReports} />
       <div className="flex items-center justify-between">
         <div>
-          <h3 className="text-lg font-bold text-slate-800 dark:text-slate-100">System Reports</h3>
-          <p className="text-xs text-slate-500 dark:text-slate-400">Analyze overall fundraising metrics and donation performance</p>
+          <h3 className="text-lg font-bold text-slate-800 dark:text-slate-100">Manual Report Notes</h3>
+          <p className="text-xs text-slate-500 dark:text-slate-400">Historical narrative notes below are not calculated financial reports.</p>
         </div>
       </div>
 
@@ -69,26 +74,26 @@ export const AdminReports = () => {
         <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4 transition-colors duration-300">
           <h4 className="font-bold text-slate-800 dark:text-slate-100 text-sm border-b border-slate-100 dark:border-slate-800 pb-3 flex items-center gap-1.5">
             <Sparkles className="h-4.5 w-4.5 text-blue-600 dark:text-blue-400 animate-pulse" />
-            Generate New Report
+            Save Manual Report Note
           </h4>
 
           {success && (
-            <div className="p-3 bg-emerald-50 dark:bg-emerald-955/20 text-emerald-800 dark:text-emerald-400 text-[10px] font-semibold border border-emerald-300 dark:border-emerald-900/30 rounded-xl flex items-center gap-1.5">
+            <div role="status" className="p-3 bg-emerald-50 dark:bg-emerald-950/20 text-emerald-800 dark:text-emerald-400 text-[10px] font-semibold border border-emerald-300 dark:border-emerald-900/30 rounded-xl flex items-center gap-1.5">
               <Check className="h-4 w-4" />
               {success}
             </div>
           )}
 
           {error && (
-            <div className="p-3 bg-red-50 dark:bg-red-955/20 text-red-800 dark:text-red-400 text-[10px] font-semibold border border-red-200 dark:border-red-900/30 rounded-xl">
+            <div role="alert" className="p-3 bg-red-50 dark:bg-red-950/20 text-red-800 dark:text-red-400 text-[10px] font-semibold border border-red-200 dark:border-red-900/30 rounded-xl">
               {error}
             </div>
           )}
 
           <form onSubmit={handleGenerate} className="space-y-4">
             <div className="space-y-1.5">
-              <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase">Report Scope</label>
-              <select
+              <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase" htmlFor="manual-report-type">Note category</label>
+              <select id="manual-report-type"
                 value={reportType}
                 onChange={(e) => setReportType(e.target.value)}
                 className="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 rounded-xl text-xs focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/25 transition-all cursor-pointer text-slate-700 dark:text-slate-300 font-semibold"
@@ -102,9 +107,9 @@ export const AdminReports = () => {
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase">Report Description</label>
-              <textarea
-                placeholder="Detail the parameters of this report compilation (e.g. 'Overview of all active campaigns as of June 2026, total funds cleared...')"
+              <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase" htmlFor="manual-report-description">Manual note (omit private medical details)</label>
+              <textarea id="manual-report-description"
+                placeholder="Optional administrative narrative. Use the calculated summary above for monetary totals."
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 rows={4}
@@ -119,7 +124,7 @@ export const AdminReports = () => {
               className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-blue-500/10 flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <Plus className="h-4 w-4" />
-              {generating ? "Compiling Data..." : "Compile Report"}
+              {generating ? "Saving note..." : "Save report note"}
             </button>
           </form>
         </div>
@@ -128,18 +133,15 @@ export const AdminReports = () => {
         <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm lg:col-span-2 space-y-4 transition-colors duration-300">
           <h4 className="font-bold text-slate-800 dark:text-slate-100 text-sm border-b border-slate-100 dark:border-slate-800 pb-3 flex items-center gap-1.5">
             <FileBarChart className="h-4.5 w-4.5 text-blue-600 dark:text-blue-450" />
-            Historical Compilations
+            Saved snapshots and historical notes
           </h4>
 
           {loading ? (
-            <div className="text-center py-12">
-              <div className="inline-block animate-spin rounded-full h-8 w-8 border-4 border-blue-500 border-t-transparent mb-2"></div>
-              <p className="text-sm text-slate-500 dark:text-slate-400">Loading reports...</p>
-            </div>
+            <ContentSkeleton variant="table" message="Loading reports" />
           ) : reports.length === 0 ? (
             <div className="text-center py-12 text-slate-400 dark:text-slate-500 space-y-2">
               <FileText className="h-10 w-10 mx-auto text-slate-400 dark:text-slate-655" />
-              <p className="text-xs">No reports compiled yet.</p>
+              <p className="text-xs">No report notes or calculated snapshots saved yet.</p>
             </div>
           ) : (
             <div className="space-y-4">
@@ -153,7 +155,10 @@ export const AdminReports = () => {
                       <span className="font-extrabold text-slate-800 dark:text-slate-100 text-xs">{r.report_type}</span>
                       <span className="text-[9px] text-slate-400 dark:text-slate-500 flex items-center gap-1"><Calendar className="h-3 w-3" /> {new Date(r.date_generated).toLocaleString()}</span>
                     </div>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed font-semibold break-words">{r.report_description}</p>
+                    {r.report_type === "Calculated financial snapshot v1" ? <div className="text-sm space-y-1">
+                      {snapshotTotals(r.report_description) ? Object.entries(snapshotTotals(r.report_description)).map(([key,value]) => <p key={key}>{key.replaceAll("_"," ")}: {formatMoney(value)}</p>) : <p>Stored calculated snapshot is not readable; administrator review required.</p>}
+                      <p>Recorded amounts, not independent bank confirmation. Snapshot values may differ from current records.</p>
+                    </div> : <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed font-semibold break-words">{r.report_description}</p>}
                     <div className="pt-2 text-[9px] text-slate-400 dark:text-slate-500">Compiled by Staff Admin ID: {r.admin_id}</div>
                   </div>
                 </div>

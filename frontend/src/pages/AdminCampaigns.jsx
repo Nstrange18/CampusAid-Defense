@@ -1,4 +1,6 @@
+import { ContentSkeleton } from '../components/Loading';
 import React, { useState, useEffect } from 'react';
+import { formatMoney, cents } from '../utils/money';
 import { api } from '../api';
 import { HeartHandshake, DollarSign, Calendar, Search, HelpCircle, Edit } from 'lucide-react';
 import { toast } from 'react-toastify';
@@ -34,20 +36,27 @@ export const AdminCampaigns = () => {
     }
   };
 
+  const statusHelp = c => c.application_status !== 'approved'
+    ? `Status changes unavailable: this support request is ${(c.application_status || 'not approved').replaceAll('_',' ')}. Complete administrator verification and approval first.`
+    : ['closed','cancelled'].includes(c.campaign_status)
+      ? 'This campaign is terminal. Closed status follows recorded financial rules; it cannot be reopened here.'
+      : !c.public_consent || !c.public_story
+        ? 'Activation requires the student’s public story and explicit publication consent.'
+        : 'Status changes remain subject to verified funding and payment rules.';
   const getStatusBadge = (status) => {
     switch (status) {
       case 'active':
-        return <span className="px-2 py-0.5 text-[9px] font-bold bg-emerald-50 dark:bg-emerald-955/20 text-emerald-700 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-900/30 rounded uppercase">Active</span>;
+        return <span className="whitespace-nowrap px-2 py-0.5 text-[9px] font-bold bg-emerald-50 dark:bg-emerald-955/20 text-emerald-700 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-900/30 rounded uppercase">Active</span>;
       case 'funded':
-        return <span className="px-2 py-0.5 text-[9px] font-bold bg-blue-50 dark:bg-blue-955/20 text-blue-700 dark:text-blue-400 border border-blue-100 dark:border-blue-900/30 rounded uppercase">Funded</span>;
+        return <span className="whitespace-nowrap px-2 py-0.5 text-[9px] font-bold bg-blue-50 dark:bg-blue-955/20 text-blue-700 dark:text-blue-400 border border-blue-100 dark:border-blue-900/30 rounded uppercase">Funded</span>;
       case 'closed':
-        return <span className="px-2 py-0.5 text-[9px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 rounded uppercase">Closed</span>;
+        return <span className="whitespace-nowrap px-2 py-0.5 text-[9px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 rounded uppercase">Closed</span>;
       case 'paused':
-        return <span className="px-2 py-0.5 text-[9px] font-bold bg-amber-50 dark:bg-amber-955/20 text-amber-700 dark:text-amber-400 border border-amber-100 dark:border-amber-900/30 rounded uppercase">Paused</span>;
+        return <span className="whitespace-nowrap px-2 py-0.5 text-[9px] font-bold bg-amber-50 dark:bg-amber-955/20 text-amber-700 dark:text-amber-400 border border-amber-100 dark:border-amber-900/30 rounded uppercase">Paused</span>;
       case 'cancelled':
-        return <span className="px-2 py-0.5 text-[9px] font-bold bg-red-50 dark:bg-red-955/20 text-red-700 dark:text-red-400 border border-red-100 dark:border-red-900/30 rounded uppercase">Cancelled</span>;
+        return <span className="whitespace-nowrap px-2 py-0.5 text-[9px] font-bold bg-red-50 dark:bg-red-955/20 text-red-700 dark:text-red-400 border border-red-100 dark:border-red-900/30 rounded uppercase">Cancelled</span>;
       default:
-        return <span className="px-2 py-0.5 text-[9px] font-bold bg-slate-50 dark:bg-slate-950/40 text-slate-500 dark:text-slate-400 border border-slate-100 dark:border-slate-800 rounded uppercase">{status}</span>;
+        return <span className="whitespace-nowrap px-2 py-0.5 text-[9px] font-bold bg-slate-50 dark:bg-slate-950/40 text-slate-500 dark:text-slate-400 border border-slate-100 dark:border-slate-800 rounded uppercase">{status}</span>;
     }
   };
 
@@ -79,10 +88,7 @@ export const AdminCampaigns = () => {
       </div>
 
       {loading ? (
-        <div className="text-center py-12">
-          <div className="inline-block animate-spin rounded-full h-8 w-8 border-4 border-blue-500 border-t-transparent mb-2"></div>
-          <p className="text-sm text-slate-500 dark:text-slate-400">Loading campaigns list...</p>
-        </div>
+        <ContentSkeleton variant="table" message="Loading campaigns list" />
       ) : filteredCampaigns.length === 0 ? (
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm p-12 text-center rounded-2xl max-w-md mx-auto space-y-3 transition-colors duration-300">
           <HeartHandshake className="h-12 w-12 text-slate-400 dark:text-slate-655 mx-auto" />
@@ -94,7 +100,7 @@ export const AdminCampaigns = () => {
           {/* Desktop campaigns table */}
           <div className="hidden md:block bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm rounded-2xl overflow-hidden transition-colors duration-300">
             <div className="overflow-x-auto custom-scrollbar">
-              <table className="w-full text-left border-collapse text-xs">
+              <table className="w-full min-w-[1050px] text-left border-collapse text-xs">
                 <thead>
                   <tr className="bg-slate-50 dark:bg-slate-900/40 text-slate-500 dark:text-slate-400 font-bold border-b border-slate-200 dark:border-slate-800">
                     <th className="p-4 rounded-l-2xl">Campaign Beneficiary</th>
@@ -116,8 +122,8 @@ export const AdminCampaigns = () => {
                             <p className="text-[9px] text-slate-400 dark:text-slate-500">Student: {c.student?.user?.full_name} • {c.student?.matric_number}</p>
                           </div>
                         </td>
-                        <td className="p-4 font-bold text-slate-800 dark:text-slate-100">₦{c.amount_needed.toLocaleString()}</td>
-                        <td className="p-4 font-extrabold text-blue-605 dark:text-blue-400">₦{c.amount_raised.toLocaleString()}</td>
+                        <td className="p-4 whitespace-nowrap font-bold text-slate-800 dark:text-slate-100">₦{formatMoney(c.amount_needed)}</td>
+                        <td className="p-4 whitespace-nowrap font-extrabold text-blue-605 dark:text-blue-400">₦{formatMoney(c.amount_raised)}</td>
                         <td className="p-4">
                           <div className="flex items-center gap-2 w-32">
                             <div className="w-full bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-full h-1.5 overflow-hidden">
@@ -129,17 +135,18 @@ export const AdminCampaigns = () => {
                         <td className="p-4">{getStatusBadge(c.campaign_status)}</td>
                         <td className="p-4 text-right">
                           <select
-                            value={c.campaign_status}
+                            aria-label={`Campaign status for ${c.title}`} title={statusHelp(c)} value={c.campaign_status}
+                      disabled={c.application_status !== "approved" || ["closed", "cancelled"].includes(c.campaign_status)}
                             onChange={(e) => handleStatusChange(c.request_id, e.target.value)}
                             className="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 hover:border-slate-400 dark:hover:border-slate-700 dark:text-slate-100 rounded-lg text-xs font-semibold cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500/25 transition-all"
                           >
-                            <option value="unpublished" className="dark:bg-slate-900">Unpublished</option>
-                            <option value="active" className="dark:bg-slate-900">Active</option>
+                            <option value="unpublished" disabled={cents(c.amount_raised) > 0n} className="dark:bg-slate-900">Unpublished</option>
+                            <option value="active" disabled={cents(c.amount_raised) >= cents(c.amount_needed) || !c.public_consent || !c.public_story} className="dark:bg-slate-900">Active</option>
                             <option value="paused" className="dark:bg-slate-900">Paused</option>
-                            <option value="funded" className="dark:bg-slate-900">Funded</option>
-                            <option value="closed" className="dark:bg-slate-900">Closed</option>
-                            <option value="cancelled" className="dark:bg-slate-900">Cancelled</option>
-                          </select>
+                            <option value="funded" disabled={cents(c.amount_raised) < cents(c.amount_needed)} className="dark:bg-slate-900">Funded (verified target required)</option>
+                            <option value="closed" disabled className="dark:bg-slate-900">Closed (automatic financial status)</option>
+                            <option value="cancelled" disabled={cents(c.amount_raised) > 0n} className="dark:bg-slate-900">Cancelled</option>
+                          </select><p className="mt-2 text-xs text-slate-600 dark:text-slate-300 max-w-xs">{statusHelp(c)}</p>
                         </td>
                       </tr>
                     );
@@ -166,8 +173,8 @@ export const AdminCampaigns = () => {
                   <div className="h-[1px] bg-slate-100 dark:bg-slate-800" />
 
                   <div className="space-y-2 text-[11px] font-semibold text-slate-655 dark:text-slate-350">
-                    <p><span className="text-slate-400 dark:text-slate-500">Target Needed:</span> ₦{c.amount_needed.toLocaleString()}</p>
-                    <p><span className="text-slate-400 dark:text-slate-500">Amount Raised:</span> ₦{c.amount_raised.toLocaleString()}</p>
+                    <p><span className="text-slate-400 dark:text-slate-500">Target Needed:</span> ₦{formatMoney(c.amount_needed)}</p>
+                    <p><span className="text-slate-400 dark:text-slate-500">Amount Raised:</span> ₦{formatMoney(c.amount_raised)}</p>
                     <div className="flex items-center gap-2 pt-1">
                       <div className="w-full bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-full h-1.5 overflow-hidden">
                         <div className="bg-blue-600 h-full rounded-full" style={{ width: `${percent}%` }} />
@@ -179,17 +186,18 @@ export const AdminCampaigns = () => {
                   <div className="flex items-center justify-between border-t border-slate-100 dark:border-slate-800 pt-3">
                     <span className="text-[10px] text-slate-455 dark:text-slate-500 flex items-center gap-1"><Edit className="h-3.5 w-3.5" /> Adjust Status:</span>
                     <select
-                      value={c.campaign_status}
+                      aria-label={`Campaign status for ${c.title}`} title={statusHelp(c)} value={c.campaign_status}
+                      disabled={c.application_status !== "approved" || ["closed", "cancelled"].includes(c.campaign_status)}
                       onChange={(e) => handleStatusChange(c.request_id, e.target.value)}
                       className="px-2.5 py-1 bg-slate-50 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 rounded text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/25 dark:text-slate-100 transition-all cursor-pointer"
                     >
-                      <option value="unpublished" className="dark:bg-slate-900">Unpublished</option>
-                      <option value="active" className="dark:bg-slate-900">Active</option>
+                      <option value="unpublished" disabled={cents(c.amount_raised) > 0n} className="dark:bg-slate-900">Unpublished</option>
+                      <option value="active" disabled={cents(c.amount_raised) >= cents(c.amount_needed) || !c.public_consent || !c.public_story} className="dark:bg-slate-900">Active</option>
                       <option value="paused" className="dark:bg-slate-900">Paused</option>
-                      <option value="funded" className="dark:bg-slate-900">Funded</option>
-                      <option value="closed" className="dark:bg-slate-900">Closed</option>
-                      <option value="cancelled" className="dark:bg-slate-900">Cancelled</option>
-                    </select>
+                      <option value="funded" disabled={cents(c.amount_raised) < cents(c.amount_needed)} className="dark:bg-slate-900">Funded (verified target required)</option>
+                      <option value="closed" disabled className="dark:bg-slate-900">Closed (automatic financial status)</option>
+                      <option value="cancelled" disabled={cents(c.amount_raised) > 0n} className="dark:bg-slate-900">Cancelled</option>
+                    </select><p className="mt-2 text-xs text-slate-600 dark:text-slate-300 max-w-xs">{statusHelp(c)}</p>
                   </div>
                 </div>
               );

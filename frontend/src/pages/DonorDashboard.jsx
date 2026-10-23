@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
+import { ContentSkeleton } from '../components/Loading';
 import { Link } from 'react-router-dom';
+import { formatMoney, sumMoney } from '../utils/money';
 import { api } from '../api';
 import { Heart, Clock, CheckCircle, ArrowRight, History, HeartHandshake } from 'lucide-react';
 
@@ -24,7 +26,7 @@ export const DonorDashboard = () => {
   const verifiedDonations = donations.filter(d => d.verification_status === 'verified');
   const pendingDonations = donations.filter(d => d.verification_status === 'pending');
 
-  const totalContributed = verifiedDonations.reduce((sum, d) => sum + d.amount, 0);
+  const totalContributed = sumMoney(verifiedDonations.map(d => d.amount));
 
   return (
     <div className="space-y-8 animate-fade-in">
@@ -35,7 +37,7 @@ export const DonorDashboard = () => {
             <span className="text-xs font-semibold">Total Verified Support</span>
             <CheckCircle className="h-4 w-4 text-emerald-500" />
           </div>
-          <p className="text-3xl font-black text-slate-800 dark:text-slate-100">₦{totalContributed.toLocaleString()}</p>
+          <p className="text-3xl font-black text-slate-800 dark:text-slate-100">₦{formatMoney(totalContributed)}</p>
         </div>
 
         <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-2 transition-colors duration-300">
@@ -74,10 +76,7 @@ export const DonorDashboard = () => {
           </div>
 
           {loading ? (
-            <div className="text-center py-6">
-              <div className="inline-block animate-spin rounded-full h-6 w-6 border-2 border-blue-500 border-t-transparent mb-1"></div>
-              <p className="text-xs text-slate-450">Loading records...</p>
-            </div>
+            <ContentSkeleton variant="table" message="Loading donation records" />
           ) : donations.length === 0 ? (
             <div className="text-center py-10 text-slate-400 dark:text-slate-500 space-y-3">
               <HeartHandshake className="h-10 w-10 text-slate-400 dark:text-slate-600 mx-auto" />
@@ -98,7 +97,7 @@ export const DonorDashboard = () => {
                     <p className="text-[10px] text-slate-400 dark:text-slate-500">Date: {new Date(d.donation_date).toLocaleDateString()}</p>
                   </div>
                   <div className="text-right space-y-1.5 shrink-0">
-                    <p className="font-extrabold text-slate-800 dark:text-slate-100 text-sm">₦{d.amount.toLocaleString()}</p>
+                    <p className="font-extrabold text-slate-800 dark:text-slate-100 text-sm">₦{formatMoney(d.amount)}</p>
                     <span className={`px-2 py-0.5 text-[9px] font-bold rounded uppercase tracking-wider ${
                       d.verification_status === 'verified' ? 'bg-emerald-50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-900/30' :
                       d.verification_status === 'rejected' ? 'bg-red-50 dark:bg-red-950/20 text-red-700 dark:text-red-400 border border-red-100 dark:border-red-900/30' :

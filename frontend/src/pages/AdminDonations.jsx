@@ -1,3 +1,4 @@
+import { ContentSkeleton } from '../components/Loading';
 import React, { useState, useEffect } from 'react';
 import { api, API_URL } from '../api';
 import { DollarSign, Clock, Check, X, ExternalLink, Calendar, MessageSquare, AlertCircle } from 'lucide-react';
@@ -49,7 +50,7 @@ export const AdminDonations = () => {
   const viewProof = async (donationId) => {
     try {
       const access = await api.get(`/admin/donations/${donationId}/proof/access`);
-      window.open(access.url.startsWith('http') ? access.url : `${API_URL}${access.url}`, '_blank', 'noopener,noreferrer');
+      await api.openPrivateFile(access.url);
     } catch (err) {
       toast.error("Unable to open receipt: " + err.message);
     }
@@ -81,10 +82,7 @@ export const AdminDonations = () => {
       </div>
 
       {loading ? (
-        <div className="text-center py-12">
-          <div className="inline-block animate-spin rounded-full h-8 w-8 border-4 border-blue-500 border-t-transparent mb-2"></div>
-          <p className="text-sm text-slate-500 dark:text-slate-400">Loading pending receipts...</p>
-        </div>
+        <ContentSkeleton variant="table" message="Loading pending receipts" />
       ) : donations.length === 0 ? (
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm p-12 text-center rounded-2xl max-w-md mx-auto space-y-3 transition-colors duration-300">
           <DollarSign className="h-12 w-12 text-slate-400 dark:text-slate-655 mx-auto" />

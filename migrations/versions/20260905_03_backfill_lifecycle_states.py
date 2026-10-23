@@ -2,7 +2,7 @@
 from typing import Sequence, Union
 
 from alembic import op
-import sqlalchemy as sa
+from migrations.lifecycle import backfill_lifecycle_states
 
 revision: str = "20260905_03"
 down_revision: Union[str, None] = "20260904_02"
@@ -11,16 +11,7 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    requests = sa.table(
-        "fundraising_requests",
-        sa.column("status", sa.String()),
-        sa.column("application_status", sa.String()),
-        sa.column("campaign_status", sa.String()),
-    )
-    op.execute(requests.update().where(requests.c.status == "pending").values(application_status="submitted", campaign_status="unpublished"))
-    op.execute(requests.update().where(requests.c.status == "approved").values(application_status="approved", campaign_status="active"))
-    op.execute(requests.update().where(requests.c.status == "rejected").values(application_status="rejected", campaign_status="unpublished"))
-    op.execute(requests.update().where(requests.c.status == "completed").values(application_status="approved", campaign_status="funded"))
+    backfill_lifecycle_states(op.get_bind())
 
 
 def downgrade() -> None:

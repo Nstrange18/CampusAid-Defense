@@ -41,7 +41,7 @@ def register(user_in: schemas.UserCreate, db: Session = Depends(get_db)):
     if user_in.role == "admin":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Admin registration is invite-only. Please use an invite link from a super administrator."
+            detail="Admin registration is invite-only. Please use an invite link from a Platform Administrator."
         )
 
     # Hash the password

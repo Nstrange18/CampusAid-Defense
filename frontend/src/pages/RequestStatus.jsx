@@ -1,3 +1,5 @@
+import { ContentSkeleton } from '../components/Loading';
+import { SupportDelivery } from './SupportDelivery';
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { api } from '../api';
@@ -26,10 +28,7 @@ export const RequestStatus = () => {
 
   if (loading) {
     return (
-      <div className="text-center py-12">
-        <div className="inline-block animate-spin rounded-full h-8 w-8 border-4 border-blue-500 border-t-transparent mb-2"></div>
-        <p className="text-sm text-slate-500">Loading status details...</p>
-      </div>
+      <ContentSkeleton variant="form" message="Loading status details" />
     );
   }
 
@@ -49,6 +48,8 @@ export const RequestStatus = () => {
   const getStatusBanner = () => {
     const lifecycleStatus = request.application_status === 'approved' ? request.campaign_status : request.application_status;
     switch (lifecycleStatus) {
+      case 'awaiting_institutional_verification':
+        return <div role="status" className="p-5 border rounded-2xl bg-amber-50 dark:bg-amber-950/20 text-amber-900 dark:text-amber-200"><h4 className="font-bold">Awaiting Institutional Verification</h4><p className="mt-2">Your request is saved for private review, not yet verified or approved. An authorized Administrator must record the missing student/support verification. You may also add appropriate private evidence from your dashboard.</p></div>;
       case 'submitted':
       case 'under_review':
         return (
@@ -102,9 +103,9 @@ export const RequestStatus = () => {
           <div className="p-5 bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-800 rounded-2xl flex gap-3 text-blue-800 dark:text-blue-400 shadow-sm transition-colors duration-300">
             <HeartHandshake className="h-6 w-6 text-blue-600 dark:text-blue-500 shrink-0 mt-0.5" />
             <div className="space-y-2">
-              <h4 className="font-bold text-sm">{lifecycleStatus === 'closed' ? 'Support Completed!' : 'Campaign Fully Funded!'}</h4>
+              <h4 className="font-bold text-sm">{lifecycleStatus === 'closed' ? 'Fundraising Financially Closed — Delivery Tracked Separately' : 'Campaign Fully Funded!'}</h4>
               <p className="text-xs text-blue-700 dark:text-blue-300 leading-relaxed">
-                The target of ₦{request.amount_needed.toLocaleString()} has been met. Disbursement progress is tracked separately from fundraising.
+                The target of ₦{request.amount_needed.toLocaleString()} has been met. External payment and support delivery are tracked separately from fundraising.
               </p>
             </div>
           </div>
@@ -129,13 +130,14 @@ export const RequestStatus = () => {
     <div className="space-y-6 animate-fade-in">
       <div className="flex items-center gap-3">
         <button
+          aria-label="Back to student dashboard"
           onClick={() => navigate('/student/dashboard')}
           className="p-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-all border border-slate-200 dark:border-slate-800"
         >
           <ArrowLeft className="h-4 w-4 text-slate-600 dark:text-slate-350" />
         </button>
         <div>
-          <h3 className="text-lg font-bold text-slate-800 dark:text-slate-100">Application Status</h3>
+          <h3 className="text-lg font-bold text-slate-800 dark:text-slate-100">Support Request Status</h3>
           <p className="text-xs text-slate-500 dark:text-slate-400">Track the verification checks and live fundraising metrics</p>
         </div>
       </div>
@@ -176,21 +178,23 @@ export const RequestStatus = () => {
           <div className="h-[1px] bg-slate-100 dark:bg-slate-800" />
 
           <div className="space-y-3">
-            <h5 className="text-xs font-bold text-slate-600 dark:text-slate-450 uppercase tracking-wider">Private Disbursement Details</h5>
+            <h5 className="text-xs font-bold text-slate-600 dark:text-slate-450 uppercase tracking-wider">Institution-Managed Payment Policy</h5>
             {request.student_bank_name ? (
               <div className="p-3 bg-slate-50 dark:bg-slate-900/20 border border-slate-200 dark:border-slate-800 rounded-xl space-y-1.5 text-xs text-slate-600 dark:text-slate-350">
+                <p>Historical student account details only; not eligible for new campaign payments.</p>
                 <p><span className="font-semibold dark:text-slate-400">Bank:</span> {request.student_bank_name}</p>
                 <p><span className="font-semibold dark:text-slate-400">Account Name:</span> {request.student_account_name}</p>
                 <p><span className="font-semibold dark:text-slate-400">Account Number:</span> {request.student_account_number}</p>
               </div>
             ) : (
               <div className="p-3 bg-slate-50 dark:bg-slate-900/20 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-500 dark:text-slate-400 italic">
-                No direct bank details provided. Disbursement will be made directly to the school or service vendor.
+                The institution manages external payments to approved departments or providers for this support request. Students do not receive campaign proceeds directly.
               </div>
             )}
           </div>
         </div>
 
+        <SupportDelivery request={request} />
         {/* Verification Checklist Details */}
         <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm lg:col-span-2 space-y-5 transition-colors duration-300">
           <div className="flex items-center gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">

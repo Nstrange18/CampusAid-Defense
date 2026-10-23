@@ -4,6 +4,7 @@ import shutil
 import datetime
 from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Form
 from sqlalchemy.orm import Session
+from ..cloudinary_helper import PrivateAccessResponse
 from ..database import get_db
 from .. import models, schemas, auth
 from ..utils import validate_upload_file, rate_limit_upload
@@ -12,16 +13,10 @@ from ..cloudinary_helper import upload_private_document, create_private_download
 
 router = APIRouter(prefix="/students", tags=["Students"])
 
-ALLOWED_DISABILITY_DOCUMENT_TYPES = {
-    "student_id_card",
-    "university_support_office",
-    "medical_professional_report",
-    "government_disability_certificate",
-    "accessibility_assessment",
-    "assistive_device_quote",
-    "support_cost_quote",
-    "approved_alternative",
-}
+from ..verification import DOCUMENT_TYPES
+from ..financial import financial_transaction
+
+ALLOWED_DISABILITY_DOCUMENT_TYPES = DOCUMENT_TYPES
 
 # Ensure uploads directory exists
 UPLOAD_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "uploads")
@@ -69,15 +64,19 @@ def update_student_profile(profile_in: schemas.StudentUpdate, current_user: mode
     return student
 
 @router.post("/requests", response_model=schemas.FundraisingRequestOut, status_code=status.HTTP_201_CREATED)
+@financial_transaction
 def create_fundraising_request(request_in: schemas.FundraisingRequestCreate, current_user: models.User = Depends(auth.get_current_student), db: Session = Depends(get_db)):
-    student = db.query(models.Student).filter(models.Student.user_id == current_user.user_id).first()
+    student = db.query(models.Student).filter(models.Student.user_id == current_user.user_id).populate_existing().with_for_update().first()
     if not student:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Student record not found")
+
+    if request_in.student_bank_name or request_in.student_account_name or request_in.student_account_number:
+        raise HTTPException(422, "Student bank details are not accepted. Support is paid to verified institutional providers.")
 
     # Prevent overlapping open applications or campaigns.
     existing_pending = db.query(models.FundraisingRequest).filter(
         models.FundraisingRequest.student_id == student.student_id,
-        models.FundraisingRequest.application_status.in_(["submitted", "under_review", "changes_requested", "approved"]),
+        models.FundraisingRequest.application_status.in_(["submitted", "awaiting_institutional_verification", "under_review", "changes_requested", "approved"]),
         models.FundraisingRequest.campaign_status.notin_(["closed", "cancelled"]),
     ).first()
     if existing_pending:
@@ -113,7 +112,7 @@ def create_fundraising_request(request_in: schemas.FundraisingRequestCreate, cur
         campaign_status="unpublished"
     )
     db.add(new_request)
-    db.commit()
+    db.flush()
     db.refresh(new_request)
     return new_request
 
@@ -159,7 +158,7 @@ def upload_request_document(
     if not request:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Fundraising request not found or not owned by you")
 
-    if request.application_status not in ["submitted", "changes_requested"]:
+    if request.application_status not in ["draft", "submitted", "awaiting_institutional_verification", "changes_requested"]:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Cannot upload documents for requests that are already reviewed"
@@ -197,7 +196,7 @@ def upload_request_document(
     return new_doc
 
 
-@router.get("/documents/{document_id}/access", response_model=schemas.PrivateDocumentAccessOut)
+@router.get("/documents/{document_id}/access", response_model=schemas.PrivateDocumentAccessOut, response_class=PrivateAccessResponse)
 def access_own_document(
     document_id: int,
     current_user: models.User = Depends(auth.get_current_student),
@@ -213,6 +212,6 @@ def access_own_document(
     if not document:
         raise HTTPException(status_code=404, detail="Document not found")
     if not document.storage_key:
-        return {"url": document.file_path, "expires_at": datetime.datetime.now(datetime.timezone.utc)}
+        raise HTTPException(410, "Legacy evidence is quarantined. Contact an administrator for secure replacement; no permanent link is exposed.")
     url, expires_at = create_private_download_url(document)
     return {"url": url, "expires_at": datetime.datetime.fromtimestamp(expires_at, datetime.timezone.utc)}
