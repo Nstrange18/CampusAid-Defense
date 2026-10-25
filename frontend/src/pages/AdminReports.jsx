@@ -68,12 +68,12 @@ export const AdminReports = () => {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="aid-report-layout grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
         
         {/* Report generator panel */}
-        <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4 transition-colors duration-300">
+        <div className="aid-report-note bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4 transition-colors duration-300">
           <h4 className="font-bold text-slate-800 dark:text-slate-100 text-sm border-b border-slate-100 dark:border-slate-800 pb-3 flex items-center gap-1.5">
-            <Sparkles className="h-4.5 w-4.5 text-blue-600 dark:text-blue-400 animate-pulse" />
+            <Sparkles className="h-4.5 w-4.5 text-blue-600 dark:text-blue-400" />
             Save Manual Report Note
           </h4>
 
@@ -156,9 +156,9 @@ export const AdminReports = () => {
                       <span className="text-[9px] text-slate-400 dark:text-slate-500 flex items-center gap-1"><Calendar className="h-3 w-3" /> {new Date(r.date_generated).toLocaleString()}</span>
                     </div>
                     {r.report_type === "Calculated financial snapshot v1" ? <div className="text-sm space-y-1">
-                      {snapshotTotals(r.report_description) ? Object.entries(snapshotTotals(r.report_description)).map(([key,value]) => <p key={key}>{key.replaceAll("_"," ")}: {formatMoney(value)}</p>) : <p>Stored calculated snapshot is not readable; administrator review required.</p>}
+                      {snapshotTotals(r.report_description) ? Object.entries(snapshotTotals(r.report_description)).map(([key,value]) => <p key={key}>{key === "remaining_verified" ? "Verified funds remaining" : key.replaceAll("_"," ")}: {formatMoney(value)}</p>) : <p>Stored calculated snapshot is not readable; administrator review required.</p>}
                       <p>Recorded amounts, not independent bank confirmation. Snapshot values may differ from current records.</p>
-                    </div> : <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed font-semibold break-words">{r.report_description}</p>}
+                    </div> : <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed font-semibold wrap-break-word">{r.report_description}</p>}
                     <div className="pt-2 text-[9px] text-slate-400 dark:text-slate-500">Compiled by Staff Admin ID: {r.admin_id}</div>
                   </div>
                 </div>

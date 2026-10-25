@@ -2,11 +2,34 @@ import { ContentSkeleton } from '../components/Loading';
 import React, { useState, useEffect, useMemo } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { api } from '../api';
+import { useAuth } from '../context/AuthContext';
 import {
   ShieldCheck, ArrowLeft, Send, CheckCircle, Clock,
   AlertTriangle, AlertCircle, UserCheck, HeartHandshake,
-  Receipt, Building2, Info, ChevronRight, Lock
+  Receipt, Building2, Info, ChevronRight, Lock, FileText, FileX
 } from 'lucide-react';
+
+/* ── Document Type Mappings ──────────────────────────────────── */
+
+const STUDENT_DOCUMENT_TYPES = {
+  student_id_card: 'Student ID Card',
+  matriculation_evidence: 'Matriculation Document',
+  admission_registration: 'Admission / Registration Record',
+};
+
+const SUPPORT_DOCUMENT_MAPPING = {
+  medical_professional: 'medical_professional_report',
+  government_certificate: 'government_disability_certificate',
+  university_support_office: 'university_support_office',
+  accessibility_assessment: 'accessibility_assessment',
+};
+
+const SUPPORT_DOCUMENT_LABELS = {
+  university_support_office: 'University Disability / Support Office Confirmation',
+  medical_professional: 'Medical or Rehabilitation Professional Report',
+  government_certificate: 'Government Disability Certificate',
+  accessibility_assessment: 'Accessibility or Assistive-Needs Assessment',
+};
 
 /* ── Sub-components ──────────────────────────────────────────── */
 
@@ -93,22 +116,30 @@ function ReferenceField({ id, label, value, onChange, required, hint }) {
         minLength={20}
         maxLength={500}
         rows={3}
-        placeholder="Minimum 20 characters — record the institutional source, reference ID, and check performed."
+        placeholder="Minimum 20 characters: record the institutional source, reference ID, and check performed (do not include medical details)."
         className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 outline-none transition-all resize-none"
       />
-      <p className="text-xs text-slate-400 text-right">{value.length}/500</p>
+      <div className="flex justify-between items-center text-[10px]">
+        <span className={value.trim().length >= 20 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400 font-semibold'}>
+          {value.trim().length < 20 ? `${20 - value.trim().length} more characters required` : 'Reference length requirement met'}
+        </span>
+        <span className="text-slate-400">{value.length}/500</span>
+      </div>
     </div>
   );
 }
 
-/* ── Approval gate ───────────────────────────────────────────── */
+/* ── Approval Gate Validator ─────────────────────────────────── */
 
 function computeApprovalGate({
   studentIdentity, matricNumber, deptFaculty, docsReviewed,
   disabilityEvidence, supportNeed, studentPathway, evidencePathway,
-  studentReference, alternativeReference, amountReasonable, duplicateChecked
+  studentReference, alternativeReference, amountReasonable, duplicateChecked,
+  uploadedDocTypes, isTuition, reason
 }) {
   const missing = [];
+
+  // 1. Audit Checkbox items
   if (!studentIdentity)    missing.push('Student identity confirmed');
   if (!matricNumber)       missing.push('Matric number confirmed');
   if (!deptFaculty)        missing.push('Faculty / department confirmed');
@@ -117,20 +148,53 @@ function computeApprovalGate({
   if (!supportNeed)        missing.push('Disability-related support need confirmed');
   if (!amountReasonable)   missing.push('Requested amount is reasonable');
   if (!duplicateChecked)   missing.push('Previous assistance reviewed');
-  if (!studentPathway)     missing.push('Student-status pathway selected');
-  if (!evidencePathway)    missing.push('Disability-support pathway selected');
-  if (studentPathway === 'previously_verified' && studentReference.trim().length < 20)
-    missing.push('Student institutional reference (min 20 characters)');
-  if (evidencePathway === 'approved_alternative' && alternativeReference.trim().length < 20)
-    missing.push('Disability-support institutional reference (min 20 characters)');
+
+  // 2. Student Status Evidence Pathway
+  if (!studentPathway) {
+    missing.push('Student-status pathway selected');
+  } else if (studentPathway === 'previously_verified') {
+    if (studentReference.trim().length < 20) {
+      missing.push('Student institutional reference (minimum 20 characters documenting check)');
+    }
+  } else {
+    // Document pathway: must have uploaded document
+    if (!uploadedDocTypes.includes(studentPathway)) {
+      const docLabel = STUDENT_DOCUMENT_TYPES[studentPathway] || studentPathway;
+      missing.push(`Student status: No uploaded ${docLabel} on file (choose 'Institutional record' if verifying via university records)`);
+    }
+  }
+
+  // 3. Disability Support Evidence Pathway
+  if (!evidencePathway) {
+    missing.push('Disability-support pathway selected');
+  } else if (evidencePathway === 'approved_alternative') {
+    if (alternativeReference.trim().length < 20) {
+      missing.push('Disability-support institutional reference (minimum 20 characters documenting check)');
+    }
+  } else {
+    // Document pathway: must have matching uploaded document
+    const requiredDocType = SUPPORT_DOCUMENT_MAPPING[evidencePathway];
+    if (!uploadedDocTypes.includes(requiredDocType)) {
+      const docLabel = SUPPORT_DOCUMENT_LABELS[evidencePathway] || evidencePathway;
+      missing.push(`Disability support: No uploaded ${docLabel} on file (choose 'Administrator-approved institutional alternative' for institutional verification)`);
+    }
+  }
+
+  // 4. Tuition-specific justification
+  if (isTuition && reason.trim().length < 20) {
+    missing.push('Tuition assistance decision comment (minimum 20 characters explaining disability-related connection)');
+  }
+
   return missing;
 }
 
-/* ── Main component ──────────────────────────────────────────── */
+/* ── Main Component ──────────────────────────────────────────── */
 
 export const AdminChecklist = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const isPlatformAdmin = Boolean(user?.is_super_admin);
 
   const [request, setRequest]                         = useState(null);
   const [priorAssistance, setPriorAssistance]         = useState([]);
@@ -195,23 +259,58 @@ export const AdminChecklist = () => {
     loadData();
   }, [id]);
 
+  // Uploaded document types
+  const uploadedDocTypes = useMemo(() => {
+    return (request?.documents || [])
+      .filter(d => d.private_access_available || d.document_type)
+      .map(d => d.document_type);
+  }, [request]);
+
+  const isTuition = Boolean(request?.purpose && request.purpose.toLowerCase().includes('tuition'));
+
+  // Approval gate checks
   const missingApprovalChecks = useMemo(() =>
     computeApprovalGate({
       studentIdentity, matricNumber, deptFaculty, docsReviewed,
       disabilityEvidence, supportNeed, studentPathway, evidencePathway,
       studentReference, alternativeReference, amountReasonable, duplicateChecked,
+      uploadedDocTypes, isTuition, reason
     }),
     [studentIdentity, matricNumber, deptFaculty, docsReviewed,
      disabilityEvidence, supportNeed, studentPathway, evidencePathway,
-     studentReference, alternativeReference, amountReasonable, duplicateChecked]
+     studentReference, alternativeReference, amountReasonable, duplicateChecked,
+     uploadedDocTypes, isTuition, reason]
   );
 
-  const identityChecks  = [studentIdentity, matricNumber, deptFaculty].filter(Boolean).length;
-  const disabilityChecks = [docsReviewed, disabilityEvidence, supportNeed, !!evidencePathway, !!studentPathway].filter(Boolean).length;
-  const financialChecks = [amountReasonable, duplicateChecked].filter(Boolean).length;
-  const totalCompleted  = Math.max(0, 10 - missingApprovalChecks.length);
-  const overallPct      = Math.round((totalCompleted / 10) * 100);
+  // Group counts
+  const auditChecklistItems = [
+    studentIdentity, matricNumber, deptFaculty, docsReviewed,
+    disabilityEvidence, supportNeed, amountReasonable, duplicateChecked
+  ];
+  const auditCriteriaCount = auditChecklistItems.filter(Boolean).length;
+  const auditCriteriaTotal = 8;
+  const auditCriteriaPct = Math.round((auditCriteriaCount / auditCriteriaTotal) * 100);
+
+  // Evidence status checks
+  const isStudentStatusValid = useMemo(() => {
+    if (!studentPathway) return false;
+    if (studentPathway === 'previously_verified') return studentReference.trim().length >= 20;
+    return uploadedDocTypes.includes(studentPathway);
+  }, [studentPathway, studentReference, uploadedDocTypes]);
+
+  const isDisabilitySupportValid = useMemo(() => {
+    if (!evidencePathway) return false;
+    if (evidencePathway === 'approved_alternative') return alternativeReference.trim().length >= 20;
+    const mapped = SUPPORT_DOCUMENT_MAPPING[evidencePathway];
+    return uploadedDocTypes.includes(mapped);
+  }, [evidencePathway, alternativeReference, uploadedDocTypes]);
+
   const isInstitutional = request?.application_status === 'awaiting_institutional_verification';
+  const isApprovalReady = missingApprovalChecks.length === 0;
+
+  // Selected pathway document presence checks
+  const studentDocMissing = studentPathway && studentPathway !== 'previously_verified' && !uploadedDocTypes.includes(studentPathway);
+  const supportDocMissing = evidencePathway && evidencePathway !== 'approved_alternative' && !uploadedDocTypes.includes(SUPPORT_DOCUMENT_MAPPING[evidencePathway]);
 
   const buildPayload = () => ({
     student_identity_confirmed:   studentIdentity,
@@ -254,8 +353,8 @@ export const AdminChecklist = () => {
       return;
     }
 
-    if (!saveOnly && decision === 'approve' && missingApprovalChecks.length) {
-      setError('Cannot approve \u2014 complete all required checks first. See missing items below.');
+    if (!saveOnly && decision === 'approve' && missingApprovalChecks.length > 0) {
+      setError(`Cannot approve: ${missingApprovalChecks.length} verification requirement${missingApprovalChecks.length > 1 ? 's' : ''} not satisfied. See details below.`);
       return;
     }
 
@@ -279,10 +378,14 @@ export const AdminChecklist = () => {
         reason: reason.trim(),
         duplicate_review_note: duplicateReviewNote,
       });
-      setSuccess('Application approved. Publication requires a valid public story and student consent.');
+      setSuccess('Application approved successfully. The campaign is now eligible for publication.');
       setTimeout(() => navigate('/admin/requests'), 2500);
     } catch (err) {
-      setError(err.message || 'Failed to save checklist or commit decision');
+      if (err.status === 403 || err.message?.includes('Platform Administrator')) {
+        setError('Authorization Required: Only a Platform Administrator can authorize or alter an institutional verification alternative.');
+      } else {
+        setError(err.message || 'Failed to save checklist or commit decision');
+      }
       setSaving(false);
     }
   };
@@ -318,7 +421,7 @@ export const AdminChecklist = () => {
         <div className="min-w-0">
           <h3 className="text-base font-bold text-slate-800 dark:text-slate-100 truncate">Verification Checklist</h3>
           <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-            {request?.title} &mdash; <span className="font-semibold text-slate-700 dark:text-slate-300">{request?.student?.user?.full_name}</span>
+            {request?.title} : <span className="font-semibold text-slate-700 dark:text-slate-300">{request?.student?.user?.full_name}</span>
           </p>
         </div>
       </div>
@@ -336,71 +439,112 @@ export const AdminChecklist = () => {
         </div>
       )}
 
-      {/* Institutional verification banner */}
+      {/* Institutional verification alert banner */}
       {isInstitutional && (
         <div className="flex items-start gap-3 p-4 bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800 rounded-2xl">
           <Building2 className="h-5 w-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
           <div className="space-y-1">
-            <p className="text-xs font-bold text-amber-800 dark:text-amber-300">Institutional Verification Required</p>
+            <p className="text-xs font-bold text-amber-800 dark:text-amber-300">Institutional Verification Requested by Student</p>
             <p className="text-xs text-amber-700 dark:text-amber-400 leading-relaxed">
-              This student requested institutional verification because they lack private uploaded evidence.
+              This student requested institutional verification because private evidence documents are unavailable.
               A <strong>Platform Administrator</strong> must independently verify student status and
-              disability-support eligibility through university records, then record the source, reference and
-              outcome using the <em>Previously verified</em> (pathway A) and
-              <em> Administrator-approved alternative</em> (pathway B) options below.
+              disability-support eligibility through university records, and record the source and reference using the
+              <em> Previously verified</em> (student status) and <em> Administrator-approved alternative</em> (disability support) pathways.
             </p>
             <p className="text-xs text-amber-600 dark:text-amber-500 font-medium">
-              Selecting a pathway is <strong>not</strong> itself verification.
-              The institutional check must be performed before confirming.
+              Selecting a pathway is not itself verification : the institutional check must be performed and documented.
             </p>
           </div>
         </div>
       )}
 
-      {/* Overall progress bar */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-2.5 shadow-sm">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-            <span className="text-xs font-bold text-slate-700 dark:text-slate-200">Overall Progress</span>
+      {/* ── THREE-DIMENSION VERIFICATION AUDIT SUMMARY ────────── */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+
+        {/* Dimension 1: Audit Criteria Completion */}
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-2 shadow-sm">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-slate-700 dark:text-slate-200">1. Audit Criteria</span>
+            <span className={`text-xs font-bold tabular-nums ${auditCriteriaCount === auditCriteriaTotal ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
+              {auditCriteriaCount}/{auditCriteriaTotal} checked
+            </span>
           </div>
-          <span className={`text-xs font-bold tabular-nums ${overallPct === 100 ? 'text-blue-600 dark:text-blue-400' : 'text-amber-600 dark:text-amber-400'}`}>
-            {totalCompleted}/10 checks &bull; {overallPct}%
-          </span>
+          <div className="h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+            <div
+              className={`h-full rounded-full transition-all duration-500 ${auditCriteriaCount === auditCriteriaTotal ? 'bg-emerald-500' : 'bg-amber-400'}`}
+              style={{ width: `${auditCriteriaPct}%` }}
+            />
+          </div>
+          <p className="text-[10px] text-slate-500 dark:text-slate-400">
+            {auditCriteriaCount} of {auditCriteriaTotal} mandatory confirmations completed {auditCriteriaCount === auditCriteriaTotal ? '(all criteria confirmed)' : `(${auditCriteriaTotal - auditCriteriaCount} pending)`}
+          </p>
         </div>
-        <div className="h-2.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-          <div
-            className={`h-full rounded-full transition-all duration-500 ${
-              overallPct === 100
-                ? 'bg-gradient-to-r from-blue-400 to-blue-600'
-                : 'bg-gradient-to-r from-amber-400 to-amber-500'
-            }`}
-            style={{ width: `${overallPct}%` }}
-            role="progressbar"
-            aria-valuenow={overallPct}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-label={`Verification ${overallPct}% complete`}
-          />
+
+        {/* Dimension 2: Evidence & Institutional Verification */}
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-1.5 shadow-sm">
+          <span className="text-xs font-bold text-slate-700 dark:text-slate-200">2. Evidence Verification</span>
+          <div className="space-y-1 text-xs">
+            <div className="flex items-center gap-1.5">
+              {isStudentStatusValid ? (
+                <CheckCircle className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
+              ) : (
+                <Clock className="h-3.5 w-3.5 text-amber-500 shrink-0" />
+              )}
+              <span className={`truncate text-[11px] font-semibold ${isStudentStatusValid ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}`}>
+                Student: {studentPathway ? (studentPathway === 'previously_verified' ? 'Institutional Record' : (STUDENT_DOCUMENT_TYPES[studentPathway] || 'Uploaded Document')) : 'Not selected'}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              {isDisabilitySupportValid ? (
+                <CheckCircle className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
+              ) : (
+                <AlertTriangle className="h-3.5 w-3.5 text-red-500 shrink-0" />
+              )}
+              <span className={`truncate text-[11px] font-semibold ${isDisabilitySupportValid ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-700 dark:text-red-400'}`}>
+                Disability: {evidencePathway ? (evidencePathway === 'approved_alternative' ? 'Institutional Alternative' : (SUPPORT_DOCUMENT_LABELS[evidencePathway] || 'Uploaded Document')) : 'Not selected'}
+              </span>
+            </div>
+          </div>
         </div>
-        {missingApprovalChecks.length > 0 ? (
-          <div className="space-y-1 pt-1">
-            <p className="text-xs font-semibold text-slate-600 dark:text-slate-400">Pending for approval:</p>
-            <ul className="space-y-0.5">
-              {missingApprovalChecks.map(item => (
-                <li key={item} className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
-                  <Clock className="h-3 w-3 text-amber-500 shrink-0" />{item}
-                </li>
-              ))}
-            </ul>
+
+        {/* Dimension 3: Overall Approval Readiness */}
+        <div className={`rounded-2xl border p-4 space-y-1.5 shadow-sm ${isApprovalReady ? 'bg-emerald-50 dark:bg-emerald-950/20 border-emerald-300 dark:border-emerald-800' : 'bg-amber-50 dark:bg-amber-950/20 border-amber-300 dark:border-amber-800'}`}>
+          <div className="flex items-center gap-1.5">
+            {isApprovalReady ? (
+              <CheckCircle className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            ) : (
+              <Lock className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" />
+            )}
+            <span className={`text-xs font-bold ${isApprovalReady ? 'text-emerald-800 dark:text-emerald-300' : 'text-amber-800 dark:text-amber-300'}`}>
+              3. {isApprovalReady ? 'Ready for Approval' : 'Approval Blocked'}
+            </span>
           </div>
-        ) : (
-          <div className="flex items-center gap-1.5 pt-1">
-            <CheckCircle className="h-3.5 w-3.5 text-blue-500" />
-            <p className="text-xs font-semibold text-blue-700 dark:text-blue-400">All checks complete \u2014 approval is available.</p>
-          </div>
-        )}
+          <p className="text-[10px] text-slate-600 dark:text-slate-400">
+            {isApprovalReady
+              ? 'All audit criteria, evidence pathways, and references satisfied.'
+              : `${missingApprovalChecks.length} requirement${missingApprovalChecks.length > 1 ? 's' : ''} blocking approval.`}
+          </p>
+        </div>
+
       </div>
+
+      {/* Pending Items Guidance Box */}
+      {missingApprovalChecks.length > 0 && (
+        <div className="bg-slate-50 dark:bg-slate-900/60 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-2">
+          <p className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+            <Clock className="h-3.5 w-3.5 text-amber-500" />
+            Requirements Remaining for Approval:
+          </p>
+          <ul className="grid grid-cols-1 md:grid-cols-2 gap-1.5">
+            {missingApprovalChecks.map((item, idx) => (
+              <li key={idx} className="flex items-start gap-1.5 text-xs text-slate-600 dark:text-slate-400">
+                <span className="text-amber-500 font-bold shrink-0">&bull;</span>
+                <span>{item}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <form noValidate onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-3 gap-5">
 
@@ -410,10 +554,10 @@ export const AdminChecklist = () => {
           {/* GROUP 1: Student Identity */}
           <GroupCard
             icon={UserCheck}
-            title="Student Identity"
-            subtitle="Verify enrollment and registration standing"
+            title="Student Identity & Enrollment"
+            subtitle="Verify registration standing and enrollment record"
             headerClass="bg-blue-50 dark:bg-blue-950/30 text-blue-800 dark:text-blue-300"
-            completed={identityChecks}
+            completed={[studentIdentity, matricNumber, deptFaculty].filter(Boolean).length}
             total={3}
           >
             <CheckItem id="chk-identity" label="Student identity confirmed"
@@ -426,7 +570,7 @@ export const AdminChecklist = () => {
               description="Course and level correspond to current registration standing."
               checked={deptFaculty} onChange={setDeptFaculty} />
 
-            <div className="pt-1 space-y-3">
+            <div className="pt-2 space-y-3 border-t border-slate-100 dark:border-slate-800">
               <SelectField
                 id="student-pathway"
                 label="A. Student-status evidence pathway"
@@ -434,33 +578,52 @@ export const AdminChecklist = () => {
                 value={studentPathway}
                 onChange={setStudentPathway}
                 options={[
-                  { value: '', label: '\u2014 Select pathway \u2014' },
-                  { value: 'student_id_card', label: 'Private student ID card on file' },
-                  { value: 'matriculation_evidence', label: 'Private matriculation evidence on file' },
-                  { value: 'admission_registration', label: 'Private admission/registration evidence on file' },
-                  { value: 'previously_verified', label: 'Institutional record \u2014 Platform Administrator verification required' },
+                  { value: '', label: 'Select pathway' },
+                  { value: 'student_id_card', label: `Private student ID card ${uploadedDocTypes.includes('student_id_card') ? '(file on record)' : '(no file on record)'}` },
+                  { value: 'matriculation_evidence', label: `Private matriculation evidence ${uploadedDocTypes.includes('matriculation_evidence') ? '(file on record)' : '(no file on record)'}` },
+                  { value: 'admission_registration', label: `Private admission/registration evidence ${uploadedDocTypes.includes('admission_registration') ? '(file on record)' : '(no file on record)'}` },
+                  { value: 'previously_verified', label: 'Institutional record: Platform Administrator verification required' },
                 ]}
               />
+
+              {/* Warning if selected document pathway has no uploaded file */}
+              {studentDocMissing && (
+                <div className="flex items-start gap-2 p-3 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-xl text-amber-800 dark:text-amber-300 text-xs">
+                  <FileX className="h-4 w-4 shrink-0 text-amber-600 mt-0.5" />
+                  <div>
+                    <p className="font-semibold">No uploaded {STUDENT_DOCUMENT_TYPES[studentPathway] || 'document'} on file</p>
+                    <p className="mt-0.5 text-slate-600 dark:text-slate-400">
+                      This application does not contain a private {STUDENT_DOCUMENT_TYPES[studentPathway] || 'document'}.
+                      To verify via university records instead, select <em>Institutional record: Platform Administrator verification required</em>.
+                    </p>
+                  </div>
+                </div>
+              )}
+
               {studentPathway === 'previously_verified' && (
                 <div className="rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 p-3 space-y-2">
                   <div className="flex items-center gap-1.5">
                     <Lock className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
-                    <p className="text-xs font-bold text-amber-700 dark:text-amber-300">Platform Administrator authorization required</p>
+                    <p className="text-xs font-bold text-amber-700 dark:text-amber-300">
+                      Platform Administrator authorization required
+                      {isPlatformAdmin ? ' (you hold this privilege)' : ' (requires super admin authorization)'}
+                    </p>
                   </div>
                   <ReferenceField
                     id="student-reference"
                     label="Institutional student-status reference"
                     required
-                    hint="Record the registrar reference, system/record checked, and check performed. Do not include medical details."
+                    hint="Record the registrar reference ID, system/record checked, and check performed (do not include medical details)."
                     value={studentReference}
                     onChange={setStudentReference}
                   />
                 </div>
               )}
-              {studentPathway && studentPathway !== 'previously_verified' && (
+
+              {studentPathway && studentPathway !== 'previously_verified' && !studentDocMissing && (
                 <div className="flex items-center gap-1.5 p-2.5 bg-blue-50 dark:bg-blue-950/30 rounded-xl border border-blue-200 dark:border-blue-900">
-                  <Info className="h-3.5 w-3.5 text-blue-600 shrink-0" />
-                  <p className="text-xs text-blue-700 dark:text-blue-400">Review the matching private document in the application before confirming evidence reviewed above.</p>
+                  <CheckCircle className="h-3.5 w-3.5 text-blue-600 shrink-0" />
+                  <p className="text-xs text-blue-700 dark:text-blue-400">Matching private {STUDENT_DOCUMENT_TYPES[studentPathway]} is on file and reviewed.</p>
                 </div>
               )}
             </div>
@@ -470,10 +633,10 @@ export const AdminChecklist = () => {
           <GroupCard
             icon={HeartHandshake}
             title="Disability Support Eligibility"
-            subtitle="Independently verify support need and evidence"
+            subtitle="Independently verify support need and evidence (no diagnoses or photographs required)"
             headerClass="bg-violet-50 dark:bg-violet-950/30 text-violet-800 dark:text-violet-300"
-            completed={disabilityChecks}
-            total={5}
+            completed={[docsReviewed, disabilityEvidence, supportNeed].filter(Boolean).length}
+            total={3}
           >
             <p className="text-xs text-slate-500 dark:text-slate-400">
               Student status and disability eligibility are separate checks.
@@ -489,7 +652,7 @@ export const AdminChecklist = () => {
               description="The requested support addresses the documented functional barrier."
               checked={supportNeed} onChange={setSupportNeed} />
 
-            <div className="space-y-3 pt-1">
+            <div className="space-y-3 pt-2 border-t border-slate-100 dark:border-slate-800">
               <SelectField
                 id="support-pathway"
                 label="B. Disability-support evidence pathway"
@@ -497,34 +660,54 @@ export const AdminChecklist = () => {
                 value={evidencePathway}
                 onChange={setEvidencePathway}
                 options={[
-                  { value: '', label: '\u2014 Select ONE pathway \u2014' },
-                  { value: 'university_support_office', label: 'University disability/support office confirmation' },
-                  { value: 'medical_professional', label: 'Medical or rehabilitation professional report' },
-                  { value: 'government_certificate', label: 'Government disability certificate' },
-                  { value: 'accessibility_assessment', label: 'Accessibility or assistive-needs assessment' },
-                  { value: 'approved_alternative', label: 'Administrator-approved institutional alternative \u2014 Platform Administrator required' },
+                  { value: '', label: 'Select ONE pathway' },
+                  { value: 'university_support_office', label: `University disability/support office confirmation ${uploadedDocTypes.includes('university_support_office') ? '(file on record)' : '(no file on record)'}` },
+                  { value: 'medical_professional', label: `Medical or rehabilitation professional report ${uploadedDocTypes.includes('medical_professional_report') ? '(file on record)' : '(no file on record)'}` },
+                  { value: 'government_certificate', label: `Government disability certificate ${uploadedDocTypes.includes('government_disability_certificate') ? '(file on record)' : '(no file on record)'}` },
+                  { value: 'accessibility_assessment', label: `Accessibility or assistive-needs assessment ${uploadedDocTypes.includes('accessibility_assessment') ? '(file on record)' : '(no file on record)'}` },
+                  { value: 'approved_alternative', label: 'Administrator-approved institutional alternative: Platform Administrator required' },
                 ]}
               />
+
+              {/* Warning if selected document pathway has no uploaded file */}
+              {supportDocMissing && (
+                <div className="flex items-start gap-2 p-3 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-xl text-amber-800 dark:text-amber-300 text-xs">
+                  <FileX className="h-4 w-4 shrink-0 text-amber-600 mt-0.5" />
+                  <div>
+                    <p className="font-semibold">No uploaded document on file for this pathway</p>
+                    <p className="mt-0.5 text-slate-600 dark:text-slate-400">
+                      This application has no uploaded <em>{SUPPORT_DOCUMENT_LABELS[evidencePathway]}</em>.
+                      Because the student requested institutional verification, please select
+                      <strong> Administrator-approved institutional alternative</strong> and document the institutional check below.
+                    </p>
+                  </div>
+                </div>
+              )}
+
               {evidencePathway === 'approved_alternative' && (
                 <div className="rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 p-3 space-y-2">
                   <div className="flex items-center gap-1.5">
                     <Lock className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
-                    <p className="text-xs font-bold text-amber-700 dark:text-amber-300">Platform Administrator authorization required</p>
+                    <p className="text-xs font-bold text-amber-700 dark:text-amber-300">
+                      Platform Administrator authorization required
+                      {isPlatformAdmin ? ' (you hold this privilege)' : ' (requires super admin authorization)'}
+                    </p>
                   </div>
                   <ReferenceField
                     id="alternative-reference"
                     label="Institutional disability-support reference"
                     required
-                    hint="Record the support office/registrar source, reference ID, and verification check performed. Omit diagnoses."
+                    hint="Record the university disability support office / clinic source, reference ID, and verification check performed (omit diagnoses)."
                     value={alternativeReference}
                     onChange={setAlternativeReference}
                   />
                 </div>
               )}
-              {evidencePathway && evidencePathway !== 'approved_alternative' && (
+
+              {evidencePathway && evidencePathway !== 'approved_alternative' && !supportDocMissing && (
                 <div className="flex items-center gap-1.5 p-2.5 bg-violet-50 dark:bg-violet-950/30 rounded-xl border border-violet-200 dark:border-violet-900">
-                  <Info className="h-3.5 w-3.5 text-violet-600 shrink-0" />
-                  <p className="text-xs text-violet-700 dark:text-violet-400">Confirm the matching private document is on file before checking disability-support evidence confirmed above.</p>
+                  <CheckCircle className="h-3.5 w-3.5 text-violet-600 shrink-0" />
+                  <p className="text-xs text-violet-700 dark:text-violet-400">Matching private {SUPPORT_DOCUMENT_LABELS[evidencePathway]} is on file and reviewed.</p>
                 </div>
               )}
             </div>
@@ -536,19 +719,19 @@ export const AdminChecklist = () => {
             title="Financial & Duplicate Review"
             subtitle="Amount validity and prior assistance check"
             headerClass="bg-slate-50 dark:bg-slate-800/50 text-slate-700 dark:text-slate-300"
-            completed={financialChecks}
+            completed={[amountReasonable, duplicateChecked].filter(Boolean).length}
             total={2}
           >
             <CheckItem id="chk-amount" label="Requested amount is reasonable"
-              description="Target is minimal, accurate, and direct-to-purpose. Record tuition connections in the decision reason."
+              description="Target is minimal, accurate, and direct-to-purpose. For tuition assistance, record the disability-related connection in the decision reason."
               checked={amountReasonable} onChange={setAmountReasonable} />
             <CheckItem id="chk-duplicate" label="Previous assistance reviewed"
               description="Recorded assistance reviewed; open-request exclusion verified. Distinct or repeat support is not automatically rejected."
               checked={duplicateChecked} onChange={setDuplicateChecked} />
 
             {priorAssistance.length > 0 ? (
-              <section aria-label="Prior assistance review" className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 space-y-2">
-                <p className="text-xs font-bold text-slate-700 dark:text-slate-300">Prior Applications</p>
+              <section aria-label="Previous assistance review" className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 space-y-2">
+                <p className="text-xs font-bold text-slate-700 dark:text-slate-300">Previous Applications and Assistance</p>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
                   One open application per student. Closed/cancelled support does not automatically block a distinct later request.
                 </p>
@@ -561,7 +744,7 @@ export const AdminChecklist = () => {
                         <ChevronRight className="h-3 w-3" />
                       </Link>
                       <p className="text-slate-600 dark:text-slate-400">{row.purpose} &middot; {row.requested_support_type} &middot; {row.application_status}/{row.campaign_status}</p>
-                      <p className="text-slate-500">Requested &#8358;{row.amount_needed} &middot; Verified &#8358;{row.verified} &middot; Disbursed &#8358;{row.recorded_disbursed}</p>
+                      <p className="text-slate-500">Requested ₦{row.amount_needed} &middot; Verified ₦{row.verified} &middot; Disbursed ₦{row.recorded_disbursed}</p>
                     </div>
                   ))}
                 </div>
@@ -569,11 +752,11 @@ export const AdminChecklist = () => {
                   <div className="space-y-1.5">
                     <div className="flex items-start gap-1.5 p-2 bg-amber-50 dark:bg-amber-950/30 rounded-lg border border-amber-200 dark:border-amber-800">
                       <AlertTriangle className="h-3.5 w-3.5 text-amber-600 shrink-0 mt-0.5" />
-                      <p className="text-xs font-semibold text-amber-800 dark:text-amber-300">Potential duplicate assistance \u2014 justification required for approval.</p>
+                      <p className="text-xs font-semibold text-amber-800 dark:text-amber-300">Potential duplicate assistance : justification required for approval.</p>
                     </div>
                     <label htmlFor="duplicate-review-note" className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
                       Justification note <span className="text-red-500">*</span>
-                      <span className="font-normal text-slate-500 ml-1">(20\u2013500 chars; omit medical details)</span>
+                      <span className="font-normal text-slate-500 ml-1">(20–500 characters; omit medical details)</span>
                     </label>
                     <textarea
                       id="duplicate-review-note"
@@ -619,32 +802,39 @@ export const AdminChecklist = () => {
               <textarea
                 id="decision-reason"
                 placeholder={decision === 'approve'
-                  ? 'Record the verified basis for approval. For tuition assistance, note the disability-related connection (min 20 chars).'
+                  ? (isTuition
+                      ? 'Record the reviewed disability-related connection for tuition assistance (minimum 20 characters; financial hardship alone is not sufficient).'
+                      : 'Record the verified basis for approval (minimum 20 characters).')
                   : 'Provide a clear rejection reason visible to the student.'}
                 value={reason}
                 onChange={e => setReason(e.target.value)}
                 rows={5}
                 className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 focus:bg-white dark:focus:bg-slate-900 outline-none text-slate-800 dark:text-slate-100 resize-none transition-all"
               />
+              {isTuition && (
+                <p className="text-[10px] text-amber-600 dark:text-amber-400 font-medium">
+                  Tuition request: Explanation must document the disability-related accommodation or barrier (min 20 chars).
+                </p>
+              )}
             </div>
 
             {decision === 'approve' && missingApprovalChecks.length > 0 && (
               <div className="rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/20 p-3 space-y-1.5">
                 <div className="flex items-center gap-1.5">
-                  <Lock className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+                  <Lock className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
                   <p className="text-xs font-bold text-amber-800 dark:text-amber-300">
-                    Approval blocked \u2014 {missingApprovalChecks.length} item{missingApprovalChecks.length !== 1 ? 's' : ''} remaining
+                    Approval blocked : {missingApprovalChecks.length} item{missingApprovalChecks.length !== 1 ? 's' : ''} remaining
                   </p>
                 </div>
-                <ul className="space-y-0.5 pl-1">
-                  {missingApprovalChecks.slice(0, 5).map(item => (
-                    <li key={item} className="text-xs text-amber-700 dark:text-amber-400 flex items-start gap-1">
-                      <span className="mt-1 shrink-0">&middot;</span> {item}
+                <ul className="space-y-1 pl-1">
+                  {missingApprovalChecks.slice(0, 4).map((item, idx) => (
+                    <li key={idx} className="text-[11px] text-amber-700 dark:text-amber-400 flex items-start gap-1">
+                      <span className="shrink-0">&bull;</span> {item}
                     </li>
                   ))}
-                  {missingApprovalChecks.length > 5 && (
-                    <li className="text-xs text-amber-600 dark:text-amber-500">
-                      ...and {missingApprovalChecks.length - 5} more
+                  {missingApprovalChecks.length > 4 && (
+                    <li className="text-[11px] text-amber-600 dark:text-amber-500 italic">
+                      ...and {missingApprovalChecks.length - 4} more
                     </li>
                   )}
                 </ul>
@@ -658,11 +848,11 @@ export const AdminChecklist = () => {
                 onClick={e => handleSubmit(e, true)}
                 className="w-full py-2.5 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-semibold disabled:opacity-50 cursor-pointer transition-all"
               >
-                Save progress without decision
+                Save checklist without decision
               </button>
               <button
                 type="submit"
-                disabled={saving || (decision === 'approve' && missingApprovalChecks.length > 0)}
+                disabled={saving || (decision === 'approve' && !isApprovalReady)}
                 className={`w-full py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-all shadow-md ${
                   decision === 'approve'
                     ? 'bg-blue-600 hover:bg-blue-700 disabled:bg-blue-300 dark:disabled:bg-blue-900 text-white shadow-blue-500/20'
@@ -676,7 +866,7 @@ export const AdminChecklist = () => {
 
             <p className="text-xs text-slate-400 dark:text-slate-600 text-center">
               Rejection does not require a completed checklist.
-              Approval is permanently gated on all checks.
+              Approval requires verified evidence or authorized institutional alternatives.
             </p>
           </div>
 
@@ -685,14 +875,14 @@ export const AdminChecklist = () => {
             <p className="text-xs font-bold text-slate-700 dark:text-slate-300">Request Status</p>
             <div className="space-y-1.5">
               {[
-                ['Application', request?.application_status],
+                ['Application', request?.application_status?.replaceAll('_', ' ')],
                 ['Campaign',    request?.campaign_status],
                 ['Purpose',     request?.purpose],
-                ['Amount',      request?.amount_needed ? `\u20a6${request.amount_needed}` : '\u2014'],
+                ['Amount',      request?.amount_needed ? `₦${request.amount_needed}` : 'Not provided'],
               ].map(([label, value]) => (
                 <div key={label} className="flex items-center justify-between">
                   <span className="text-xs text-slate-500 dark:text-slate-400">{label}</span>
-                  <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 text-right max-w-xs truncate">{value}</span>
+                  <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 text-right max-w-xs truncate capitalize">{value}</span>
                 </div>
               ))}
             </div>

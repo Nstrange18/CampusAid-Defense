@@ -22,6 +22,46 @@ class FinalWorkflowTests(TestCase):
     http=verification.VerificationTests.http
     checklist=verification.VerificationTests.checklist
 
+    def test_legacy_banking_excluded_from_tracking_and_lists(self):
+        self.fixture.execute("UPDATE fundraising_requests SET student_bank_name='SYNTHETIC-BANK',student_account_name='SYNTHETIC-HOLDER',student_account_number='0000000000'")
+        for path,actor in [("/students/requests",1),("/students/requests/1",1),("/admin/campaigns",3)]:
+            status,body=self.http("GET",path,actor)
+            self.assertEqual(status,200)
+            for field in (b"student_bank_name",b"student_account_name",b"student_account_number",b"SYNTHETIC-BANK"):
+                self.assertNotIn(field,body)
+            self.assertIn(b"application_status",body)
+        self.assertIn(b"SYNTHETIC-BANK",self.http("GET","/admin/requests/1",3)[1])
+        self.assertEqual(self.http("GET","/admin/requests/1",1)[0],403)
+        self.assertEqual(self.fixture.rows("SELECT student_account_number FROM fundraising_requests"),[("0000000000",)])
+
+    def test_enquiry_display_projection_and_status_events(self):
+        row=self.decoded('POST','/enquiries',1,{'enquiry_type':'support_delivery','related_id':1,'message':'Synthetic support delivery question.','client_key':'synthetic-display-projection-001'},201)
+        self.assertIn('request_title',row)
+        self.assertIsNone(row['transaction_reference'])
+        self.assertFalse(row['messages'][0]['is_status_event'])
+        updated=self.decoded('PUT',f"/enquiries/{row['enquiry_id']}/status",3,{'status':'in_review'})
+        self.assertTrue(updated['messages'][-1]['is_status_event'])
+        replied=self.decoded('POST',f"/enquiries/{row['enquiry_id']}/messages",3,{'message':'Synthetic administrator reply.','client_key':'synthetic-display-projection-002'},201)
+        self.assertFalse(replied['messages'][-1]['is_status_event'])
+        self.decoded('GET',f"/enquiries/{row['enquiry_id']}",2,expected=404)
+
+    def test_openapi_docs_and_private_response_contract(self):
+        from backend.main import app
+        from backend.cloudinary_helper import PrivateAccessResponse
+        schema=app.openapi()
+        self.assertIn('/admin/records/financial-summary.xlsx',schema['paths'])
+        status,body=self.http('GET','/openapi.json',None)
+        self.assertEqual(status,200)
+        self.assertIn(b'openapi',body)
+        status,body=self.http('GET','/docs',None)
+        self.assertEqual(status,200)
+        self.assertIn(b'swagger-ui',body)
+        for response in (PrivateAccessResponse({'synthetic':True}),PrivateAccessResponse({'synthetic':True},201,{'X-Synthetic':'preserved'})):
+            self.assertEqual(response.headers['Cache-Control'],'no-store, private')
+            self.assertEqual(response.headers['Pragma'],'no-cache')
+        self.assertEqual(response.status_code,201)
+        self.assertEqual(response.headers['X-Synthetic'],'preserved')
+
     def details(self, **changes):
         return {**dict(title="Synthetic accessible transport",category="transport",amount="150.00",urgency="medium",explanation="Synthetic disability-related campus access barrier requires transport."),**changes}
 

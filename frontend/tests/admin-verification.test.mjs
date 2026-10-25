@@ -5,8 +5,8 @@ const source = name => readFileSync(new URL(`../src/pages/${name}.jsx`, import.m
 
 test('institution-assisted path retains student evidence and existing documents', () => {
   const wizard = source('SupportRequestWizard');
-  assert.match(wizard, /Don't have a document to verify your disability-related support needs/);
-  assert.match(wizard, /filter\(\(\[value\]\)=>!data.institutional_verification/);
+  assert.match(wizard, /Don't have a document to verify your disability-related\s+support needs/);
+  assert.match(wizard, /\.filter\(\s*\(\[value\]\)\s*=>\s*!data\.institutional_verification\s*\|\|/);
   assert.match(wizard, /Previously uploaded documents are retained/);
   assert.match(wizard, /draft\?\.documents\?\.map/);
 });
@@ -25,6 +25,6 @@ test('campaign restrictions have explanations and legacy accounts are conditiona
   assert.match(source('AdminCampaigns'), /aria-label=\{`Campaign status for/);
   const review = source('AdminRequestReview');
   assert.match(review, /Legacy Disbursement Record/);
-  assert.match(review, /request.student_bank_name \|\| request.student_account_name/);
+  assert.match(review, /request\.student_bank_name\s*\|\|\s*request\.student_account_name\s*\|\|\s*request\.student_account_number/);
   assert.match(review, /slice\(-4\)/);
 });

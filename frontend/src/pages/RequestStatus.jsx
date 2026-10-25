@@ -49,7 +49,7 @@ export const RequestStatus = () => {
     const lifecycleStatus = request.application_status === 'approved' ? request.campaign_status : request.application_status;
     switch (lifecycleStatus) {
       case 'awaiting_institutional_verification':
-        return <div role="status" className="p-5 border rounded-2xl bg-amber-50 dark:bg-amber-950/20 text-amber-900 dark:text-amber-200"><h4 className="font-bold">Awaiting Institutional Verification</h4><p className="mt-2">Your request is saved for private review, not yet verified or approved. An authorized Administrator must record the missing student/support verification. You may also add appropriate private evidence from your dashboard.</p></div>;
+        return <div role="status" className="p-5 border rounded-2xl bg-amber-50 dark:bg-amber-950/20 text-amber-900 dark:text-amber-200"><h4 className="font-bold">Your request is awaiting university verification</h4><p className="mt-2 text-xs leading-relaxed">Your request is saved for private review, not yet verified or approved. Authorized university personnel must independently verify your student status and disability-support eligibility. You may also add appropriate private evidence from your dashboard.</p></div>;
       case 'submitted':
       case 'under_review':
         return (
@@ -103,7 +103,7 @@ export const RequestStatus = () => {
           <div className="p-5 bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-800 rounded-2xl flex gap-3 text-blue-800 dark:text-blue-400 shadow-sm transition-colors duration-300">
             <HeartHandshake className="h-6 w-6 text-blue-600 dark:text-blue-500 shrink-0 mt-0.5" />
             <div className="space-y-2">
-              <h4 className="font-bold text-sm">{lifecycleStatus === 'closed' ? 'Fundraising Financially Closed — Delivery Tracked Separately' : 'Campaign Fully Funded!'}</h4>
+              <h4 className="font-bold text-sm">{lifecycleStatus === 'closed' ? 'Fundraising Financially Closed: Delivery Tracked Separately' : 'Campaign Fully Funded!'}</h4>
               <p className="text-xs text-blue-700 dark:text-blue-300 leading-relaxed">
                 The target of ₦{request.amount_needed.toLocaleString()} has been met. External payment and support delivery are tracked separately from fundraising.
               </p>
@@ -179,18 +179,9 @@ export const RequestStatus = () => {
 
           <div className="space-y-3">
             <h5 className="text-xs font-bold text-slate-600 dark:text-slate-450 uppercase tracking-wider">Institution-Managed Payment Policy</h5>
-            {request.student_bank_name ? (
-              <div className="p-3 bg-slate-50 dark:bg-slate-900/20 border border-slate-200 dark:border-slate-800 rounded-xl space-y-1.5 text-xs text-slate-600 dark:text-slate-350">
-                <p>Historical student account details only; not eligible for new campaign payments.</p>
-                <p><span className="font-semibold dark:text-slate-400">Bank:</span> {request.student_bank_name}</p>
-                <p><span className="font-semibold dark:text-slate-400">Account Name:</span> {request.student_account_name}</p>
-                <p><span className="font-semibold dark:text-slate-400">Account Number:</span> {request.student_account_number}</p>
-              </div>
-            ) : (
-              <div className="p-3 bg-slate-50 dark:bg-slate-900/20 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-500 dark:text-slate-400 italic">
+            <div className="p-3 bg-slate-50 dark:bg-slate-900/20 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-500 dark:text-slate-400 italic">
                 The institution manages external payments to approved departments or providers for this support request. Students do not receive campaign proceeds directly.
               </div>
-            )}
           </div>
         </div>
 

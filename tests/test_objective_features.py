@@ -119,7 +119,7 @@ class ObjectiveTests(unittest.TestCase):
         self.assertNotEqual(first["items"][0]["id"], second["items"][0]["id"])
 
     def test_search_export_coordination_and_reports_are_admin_only(self):
-        routes = [("GET", "/admin/records/financial-summary"), ("GET", "/admin/records/financial-summary.csv"),
+        routes = [("GET", "/admin/records/financial-summary"), ("GET", "/admin/records/financial-summary.csv"), ("GET", "/admin/records/financial-summary.xlsx"),
                   ("POST", "/admin/records/financial-reports"), ("GET", "/admin/records/archive?kind=students"),
                   ("GET", "/admin/records/coordination/1")]
         for method, route in routes:

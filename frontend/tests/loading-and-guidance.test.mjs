@@ -7,17 +7,17 @@ const source = path => readFileSync(new URL(`../src/${path}`, import.meta.url), 
 test('support field guidance is associated with controls and is not duplicated as a placeholder', () => {
   const text = source('pages/SupportRequestWizard.jsx');
   assert.ok(text.includes('aria-describedby'));
-  assert.ok(text.includes('{hint}</p>'));
+  assert.match(text, /\{hint\}\s*<\/p>/);
   assert.ok(!text.includes('placeholder={hint}'));
   assert.ok(text.includes('Try loading again'));
-  assert.ok(text.includes('if(loadFailed)return'));
+  assert.match(text, /if\s*\(loadFailed\)\s*return\b/);
 });
 
 test('page loader is branded and content skeletons expose one accessible status', () => {
   const text = source('components/Loading.jsx');
   for (const part of ['BrandMark', 'CampusAid', 'role="status"', 'aria-live="polite"', 'aria-hidden="true"', "variant === 'form'", "variant === 'cards'"]) assert.ok(text.includes(part));
   assert.ok(source('App.jsx').includes('<PageLoader fullScreen />'));
-  assert.ok(source('pages/SupportRequestWizard.jsx').includes('<ContentSkeleton variant="form"'));
+  assert.match(source('pages/SupportRequestWizard.jsx'), /<ContentSkeleton\s+variant="form"/);
   assert.ok(!text.includes('setInterval'));
 });
 

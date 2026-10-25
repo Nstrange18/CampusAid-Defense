@@ -260,6 +260,13 @@ class FundraisingRequestOut(BaseModel):
         from_attributes = True
 
 
+class StudentRequestOut(FundraisingRequestOut):
+    """Tracking projection: historical student banking is not operational data."""
+    student_bank_name: Optional[str] = Field(default=None, exclude=True)
+    student_account_name: Optional[str] = Field(default=None, exclude=True)
+    student_account_number: Optional[str] = Field(default=None, exclude=True)
+
+
 class CampaignPublicOut(BaseModel):
     request_id: int
     title: str

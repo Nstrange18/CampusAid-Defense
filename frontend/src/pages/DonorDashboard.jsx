@@ -62,7 +62,7 @@ export const DonorDashboard = () => {
       </div>
 
       {/* Main Panel */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-3 items-start gap-6">
         {/* Recent Contributions list */}
         <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm lg:col-span-2 space-y-4 transition-colors duration-300">
           <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
@@ -113,11 +113,11 @@ export const DonorDashboard = () => {
         </div>
 
         {/* Call to support box */}
-        <div className="bg-gradient-to-br from-blue-900 to-indigo-950 text-white p-6 rounded-2xl shadow-md flex flex-col justify-between space-y-6">
+        <div className="bg-teal-50 dark:bg-teal-950 text-teal-950 dark:text-teal-50 border border-teal-200 dark:border-teal-800 p-6 rounded-2xl shadow-md flex flex-col justify-between items-start space-y-6">
           <div className="space-y-2">
             <HeartHandshake className="h-10 w-10 text-blue-400" />
             <h4 className="font-bold text-base">Make a Difference Today</h4>
-            <p className="text-xs text-blue-200 leading-relaxed">
+            <p className="text-xs text-teal-800 dark:text-teal-200 leading-relaxed">
               Support verified disability-related needs such as assistive technology, accessible learning materials, mobility, and accommodation.
             </p>
           </div>

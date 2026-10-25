@@ -1,3 +1,4 @@
+import { PrivateUpload } from '../components/PrivateUpload';
 import React, { useState, useEffect } from 'react';
 import { ContentSkeleton } from '../components/Loading';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
@@ -190,10 +191,10 @@ export const UploadDonationProof = () => {
               <div className="space-y-2 md:col-span-2">
                 <label htmlFor="donation-field-3" className="text-xs font-bold text-slate-600 dark:text-slate-400">Upload Receipt Screenshot</label>
                 <div className="border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-blue-400 dark:hover:border-blue-500 rounded-2xl p-6 text-center cursor-pointer transition-all bg-slate-50/50 dark:bg-slate-950/20 hover:bg-blue-50/10 flex flex-col items-center justify-center space-y-2 relative">
-                  <input id="donation-field-3" aria-label="Upload Receipt Screenshot"
+                  <PrivateUpload selectedFile={selectedFile} id="donation-field-3" aria-label="Upload Receipt Screenshot"
                     type="file"
                     accept=".pdf,.png,.jpg,.jpeg"
-                    onChange={handleFileChange}
+                    onChange={e=>{if(!e.target.files?.length)setSelectedFile(null);else handleFileChange(e);}}
                     className="block w-full text-xs"
                     required
                   />

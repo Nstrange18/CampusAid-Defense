@@ -1,3 +1,4 @@
+import { AuthWelcome } from '../components/AuthWelcome';
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -164,7 +165,7 @@ const registerSchema = z.object({
   organizationName: z.string().optional(),
   address: z.string().optional(),
   
-  // Admin specific fields removed — admin registration is invite-only
+  // Admin specific fields removed: admin registration is invite-only
 }).superRefine((data, ctx) => {
   if (data.role === 'student') {
     if (!data.matricNumber || data.matricNumber.trim() === "") {
@@ -277,7 +278,7 @@ export const RegisterPage = () => {
     } dark:text-slate-100`;
 
   return (
-    <div className="min-h-screen bg-white dark:bg-slate-950 flex items-center justify-center p-4 md:py-12 transition-colors duration-300 relative">
+    <div className="auth-layout min-h-screen bg-white dark:bg-slate-950 flex items-center justify-center p-4 md:py-12 transition-colors duration-300 relative">
       {/* Theme toggle switch */}
       <div className="absolute top-4 right-4">
         <button
@@ -288,6 +289,7 @@ export const RegisterPage = () => {
         </button>
       </div>
 
+      <AuthWelcome />
       <div className="bg-white dark:bg-slate-900 p-6 md:p-10 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xl dark:shadow-2xl/40 max-w-xl w-full space-y-6 transition-all duration-300">
         
         {/* Header */}
@@ -474,7 +476,7 @@ export const RegisterPage = () => {
                       onChange={handleFacultyChange}
                       className={selectClassName(errors.faculty)}
                     >
-                      <option value="">— Select Faculty —</option>
+                      <option value="">Select Faculty</option>
                       {FACULTY_NAMES.map((fac) => (
                         <option key={fac} value={fac}>{fac}</option>
                       ))}
@@ -502,7 +504,7 @@ export const RegisterPage = () => {
                       className={`${selectClassName(errors.department)} ${!watchedFaculty ? 'opacity-50 cursor-not-allowed' : ''}`}
                     >
                       <option value="">
-                        {watchedFaculty ? "— Select Department —" : "— Choose a faculty first —"}
+                        {watchedFaculty ? "Select Department" : "Choose a faculty first"}
                       </option>
                       {availableDepartments.map((dept) => (
                         <option key={dept} value={dept}>{dept}</option>

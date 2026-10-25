@@ -1,3 +1,4 @@
+import { PrivateUpload } from '../components/PrivateUpload';
 import { ContentSkeleton } from '../components/Loading';
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -180,11 +181,11 @@ export const UploadDocs = () => {
               <div className="space-y-2">
                 <label className="text-xs font-bold text-slate-600 dark:text-slate-400" htmlFor="file-input">Select File</label>
                 <div className="border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-blue-400 dark:hover:border-blue-500 rounded-2xl p-6 text-center cursor-pointer transition-all bg-slate-50/50 dark:bg-slate-950/20 hover:bg-blue-50/10 flex flex-col items-center justify-center space-y-2 relative">
-                  <input
+                  <PrivateUpload selectedFile={selectedFile}
                     type="file"
                     accept=".pdf,.png,.jpg,.jpeg"
                     id="file-input"
-                    onChange={handleFileChange}
+                    onChange={e=>{if(!e.target.files?.length)setSelectedFile(null);else handleFileChange(e);}}
                     aria-describedby="upload-help" className="block w-full text-xs"
                     required
                   />
@@ -256,7 +257,7 @@ export const UploadDocs = () => {
                           disabled={!doc.private_access_available} onClick={() => openPrivateDocument(doc.document_id)}
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 border border-blue-100 dark:border-blue-800/50 rounded-lg font-bold hover:bg-blue-100/50 dark:hover:bg-blue-800/60 transition-all"
                         >
-                          {doc.private_access_available ? "View File" : "Legacy file quarantined"}
+                          {doc.private_access_available ? `View ${getDocLabel(doc.document_type)}` : "Legacy file quarantined"}
                           <ExternalLink className="h-3.5 w-3.5" />
                         </button>
                       </td>
