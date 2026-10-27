@@ -142,7 +142,7 @@ export const AdminCampaigns = () => {
         <>
           {/* Desktop campaigns table */}
           <div className="hidden md:block bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm rounded-2xl overflow-hidden transition-colors duration-300">
-            <div className="overflow-x-auto custom-scrollbar">
+            <div className="overflow-x-auto custom-scrollbar" role="region" aria-label="Scrollable records table" tabIndex={0}>
               <table className="w-full min-w-262.5 text-left border-collapse text-xs">
                 <thead>
                   <tr className="bg-slate-50 dark:bg-slate-900/40 text-slate-500 dark:text-slate-400 font-bold border-b border-slate-200 dark:border-slate-800">
@@ -329,7 +329,7 @@ export const AdminCampaigns = () => {
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between border-t border-slate-100 dark:border-slate-800 pt-3">
+                  <div className="flex flex-col items-stretch gap-2 border-t border-slate-100 dark:border-slate-800 pt-3">
                     <span className="text-[10px] text-slate-455 dark:text-slate-500 flex items-center gap-1">
                       <Edit className="h-3.5 w-3.5" /> Adjust Status:
                     </span>

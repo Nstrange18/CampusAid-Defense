@@ -20,8 +20,8 @@ test('portal actions replace bare underlines without changing destinations', () 
 test('report form sticks only when desktop viewport leaves space for the form', () => {
   const css = source('index.css');
   assert.ok(source('pages/AdminReports.jsx').includes('aid-report-note'));
-  assert.match(css, /min-width:1024px\) and \(min-height:600px/);
-  assert.match(css, /\.aid-report-note \{ position:sticky; top:1rem; align-self:start; \}/);
+  assert.match(css, /min-width:\s*1024px\)\s+and\s+\(min-height:\s*600px/);
+  assert.match(css, /\.aid-report-note\s*\{\s*position:\s*sticky;\s*top:\s*1rem;\s*align-self:\s*start;\s*\}/);
   assert.ok(!/\.aid-report-note[^}]*overflow/.test(css));
 });
 

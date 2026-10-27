@@ -236,6 +236,9 @@ export function Enquiries() {
                 </p>
               </details>
             )}
+            {thread.status !== "resolved" && (
+              <a href="#enquiry-reply" className="aid-secondary-link">Write a reply</a>
+            )}
             <details className="aid-conversation-info w-full text-xs text-slate-600 dark:text-slate-300">
               <summary className="cursor-pointer">
                 About this saved conversation
@@ -288,6 +291,11 @@ export function Enquiries() {
               ),
             )}
           </ol>
+          {thread.status === "resolved" && (
+            <p role="status" className="aid-conversation-info text-sm">
+              This enquiry is resolved. Replies are closed until an Administrator reopens it using Manage Enquiry Status.
+            </p>
+          )}
           {user.role === "admin" && (
             <details className="border rounded-xl p-4">
               <summary className="cursor-pointer font-semibold">
@@ -404,7 +412,7 @@ export function Enquiries() {
       {(creating || (thread && thread.status !== "resolved")) && (
         <form
           onSubmit={send}
-          className="p-5 border border-teal-600/30 bg-white dark:bg-slate-900 rounded-2xl space-y-3"
+          id="enquiry-reply" className="aid-enquiry-composer p-4 sm:p-5 border border-teal-600/30 bg-white dark:bg-slate-900 rounded-2xl space-y-3"
         >
           <h3 className="font-bold">
             {creating
@@ -422,7 +430,7 @@ export function Enquiries() {
               #{related}; ownership is checked by the server.
             </p>
           )}
-          <div className="flex items-end gap-2">
+          <div className="aid-composer-controls">
             <div className="shrink-0">
               <label
                 htmlFor="enquiry-file"
@@ -442,8 +450,8 @@ export function Enquiries() {
                 />
               </label>
             </div>
-            <label htmlFor="enquiry-message" className="min-w-0 flex-1">
-              <span className="sr-only">Message (10–3000 characters)</span>
+            <label htmlFor="enquiry-message" className="aid-composer-message min-w-0">
+              <span className="block text-sm font-semibold">Your message</span>
               <textarea
                 id="enquiry-message"
                 value={text}
@@ -457,7 +465,7 @@ export function Enquiries() {
                 aria-describedby="composer-help"
               />
             </label>
-            <button disabled={busy || !!retry} className={button}>
+            <button disabled={busy || !!retry} className={button + " aid-composer-send inline-flex items-center justify-center"}>
               <Send aria-hidden="true" className="h-4 w-4 inline mr-1" />
               <span>Send</span>
             </button>

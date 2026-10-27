@@ -271,8 +271,8 @@ export const StudentDashboard = () => {
                     </div>
                   </div>
 
-                  <div className="sm:text-right space-y-3 shrink-0 flex flex-row sm:flex-col items-center justify-between sm:justify-end gap-3 w-full sm:w-auto border-t sm:border-t-0 pt-3 sm:pt-0 border-slate-100 dark:border-slate-800">
-                    <div className="space-y-1 w-2/3 sm:w-36 text-left sm:text-right">
+                  <div className="sm:text-right space-y-3 shrink-0 flex flex-col items-stretch sm:items-end justify-between sm:justify-end gap-3 w-full sm:w-auto border-t sm:border-t-0 pt-3 sm:pt-0 border-slate-100 dark:border-slate-800">
+                    <div className="space-y-1 w-full sm:w-36 text-left sm:text-right">
                       <div className="flex justify-between sm:justify-end text-[10px] font-bold text-slate-500 dark:text-slate-400 gap-1.5">
                         <span>{percent}% funded</span>
                         <span>₦{formatMoney(r.amount_raised)} raised</span>
@@ -285,7 +285,7 @@ export const StudentDashboard = () => {
                       </div>
                     </div>
 
-                    <div className="flex gap-2">
+                    <div className="grid grid-cols-1 gap-3 w-full sm:w-auto sm:flex [&>a]:inline-flex [&>a]:items-center [&>a]:justify-center [&>a]:min-h-11 [&>a]:whitespace-nowrap">
                       {[
                         "submitted",
                         "awaiting_institutional_verification",

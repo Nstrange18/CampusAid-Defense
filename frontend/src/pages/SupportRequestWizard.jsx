@@ -288,6 +288,7 @@ export function SupportRequestWizard() {
               ? "Your request has been approved. Track funding, institution-managed payments and delivery from your dashboard."
               : "Your request is saved for administrator review. Nothing is published simply by submitting."}
           </p>
+          <div className="flex flex-col sm:flex-row sm:flex-wrap gap-3">
           <Link className="aid-action-link" to="/student/dashboard">
             Track your support request
             <ArrowUpRight aria-hidden="true" size={17} />
@@ -309,6 +310,7 @@ export function SupportRequestWizard() {
             <PlusCircle aria-hidden="true" size={17} />
             Start another support request
           </button>
+          </div>
           <p className="text-xs text-slate-600 dark:text-slate-300">
             A new request can only be submitted after existing support is
             closed.

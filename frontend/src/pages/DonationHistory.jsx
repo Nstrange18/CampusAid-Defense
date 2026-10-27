@@ -37,13 +37,13 @@ export const DonationHistory = () => {
   const getStatusBadge = (status) => {
     switch (status) {
       case 'verified':
-        return <span className="inline-flex items-center gap-1 px-2.5 py-1 text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-900/30 rounded-full uppercase">Verified</span>;
+        return <span className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 px-2.5 py-1 text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-900/30 rounded-full uppercase">Verified</span>;
       case 'rejected':
-        return <span className="inline-flex items-center gap-1 px-2.5 py-1 text-[10px] font-bold bg-red-50 dark:bg-red-950/20 text-red-700 dark:text-red-400 border border-red-100 dark:border-red-900/30 rounded-full uppercase">Rejected</span>;
+        return <span className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 px-2.5 py-1 text-[10px] font-bold bg-red-50 dark:bg-red-950/20 text-red-700 dark:text-red-400 border border-red-100 dark:border-red-900/30 rounded-full uppercase">Rejected</span>;
       case 'pending':
-        return <span className="inline-flex items-center gap-1 px-2.5 py-1 text-[10px] font-bold bg-amber-50 dark:bg-amber-950/20 text-amber-700 dark:text-amber-400 border border-amber-100 dark:border-amber-900/30 rounded-full uppercase">Pending</span>;
+        return <span className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 px-2.5 py-1 text-[10px] font-bold bg-amber-50 dark:bg-amber-950/20 text-amber-700 dark:text-amber-400 border border-amber-100 dark:border-amber-900/30 rounded-full uppercase">Pending</span>;
       default:
-        return <span className="inline-flex items-center gap-1 px-2.5 py-1 text-[10px] font-bold bg-slate-50 dark:bg-slate-900 text-slate-500 dark:text-slate-400 border border-slate-100 dark:border-slate-800 rounded-full uppercase">{status}</span>;
+        return <span className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 px-2.5 py-1 text-[10px] font-bold bg-slate-50 dark:bg-slate-900 text-slate-500 dark:text-slate-400 border border-slate-100 dark:border-slate-800 rounded-full uppercase">{status}</span>;
     }
   };
 
@@ -107,7 +107,7 @@ export const DonationHistory = () => {
         <>
           {/* Desktop Table View */}
           <div className="hidden md:block bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm rounded-2xl overflow-hidden transition-colors duration-300">
-            <div className="overflow-x-auto custom-scrollbar">
+            <div className="overflow-x-auto custom-scrollbar" role="region" aria-label="Scrollable records table" tabIndex={0}>
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="bg-slate-50 dark:bg-slate-950/40 text-slate-500 dark:text-slate-400 font-bold border-b border-slate-200 dark:border-slate-800">
@@ -131,7 +131,7 @@ export const DonationHistory = () => {
                       <td className="p-4">{getStatusBadge(d.verification_status)}</td>
                       <td className="p-4 text-right">
                         {d.verification_status === 'pending' && <Link className="block font-semibold text-blue-600 dark:text-blue-400 mb-2" to={`/donor/donations/${d.request_id}/upload-proof?donationId=${d.donation_id}`}>Upload / retry receipt</Link>}
-                        <Link className="block underline mb-2" to={`/enquiries?type=donor_payment&related=${d.donation_id}`}>Report a Payment Issue</Link>
+                        <Link className="aid-inline-action mb-2" to={`/enquiries?type=donor_payment&related=${d.donation_id}`}>Report a Payment Issue</Link>
                         {d.proof_access_available ? (
                           <button
                             type="button"
@@ -156,8 +156,8 @@ export const DonationHistory = () => {
           <div className="grid grid-cols-1 gap-4 md:hidden">
             {filteredDonations.map((d) => (
               <div key={d.donation_id} className="bg-white dark:bg-slate-900 p-5 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm space-y-4 transition-colors duration-300">
-                <div className="flex items-start justify-between gap-3">
-                  <h4 className="font-bold text-slate-800 dark:text-slate-100 text-xs leading-snug line-clamp-2">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <h4 className="font-bold text-slate-800 dark:text-slate-100 text-sm leading-snug min-w-0 flex-1 basis-36">
                     {d.request?.title || `Campaign #${d.request_id}`}
                   </h4>
                   {getStatusBadge(d.verification_status)}
@@ -165,14 +165,14 @@ export const DonationHistory = () => {
 
                 <div className="h-[1px] bg-slate-100 dark:bg-slate-800" />
 
-                <div className="grid grid-cols-2 gap-y-2 text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-medium text-slate-600 dark:text-slate-300">
                   <p><span className="text-slate-400 dark:text-slate-500">Amount:</span> ₦{formatMoney(d.amount)}</p>
-                  <p className="font-mono"><span className="text-slate-400 dark:text-slate-500">Ref:</span> {d.transaction_reference}</p>
+                  <p className="font-mono break-all"><span className="text-slate-400 dark:text-slate-500">Ref:</span> {d.transaction_reference}</p>
                   <p className="flex items-center gap-1"><Calendar className="h-3 w-3 text-slate-400 dark:text-slate-500" /> {new Date(d.donation_date).toLocaleDateString()}</p>
                 </div>
 
                 {d.verification_status === 'pending' && <Link className="block font-semibold text-blue-600 dark:text-blue-400" to={`/donor/donations/${d.request_id}/upload-proof?donationId=${d.donation_id}`}>Upload / retry receipt</Link>}
-                <Link className="block underline" to={`/enquiries?type=donor_payment&related=${d.donation_id}`}>Report a Payment Issue</Link>
+                <Link className="aid-secondary-link w-full" to={`/enquiries?type=donor_payment&related=${d.donation_id}`}>Report a Payment Issue</Link>
                 {d.proof_access_available && (
                   <button
                     type="button"

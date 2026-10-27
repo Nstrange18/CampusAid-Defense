@@ -465,13 +465,21 @@ export const AdminUsers = () => {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h3 className="text-lg font-bold text-slate-800 dark:text-slate-100">
-          User Directory
-        </h3>
-        <p className="text-xs text-slate-500 dark:text-slate-400">
-          Manage registered students, contributors, and academic administrators
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h3 className="text-lg font-bold text-slate-800 dark:text-slate-100">
+            User Directory
+          </h3>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Manage registered students, contributors, and academic administrators
+          </p>
+        </div>
+        {isSuperAdmin && (
+          <a href="#admin-invites" className="aid-secondary-link min-h-11 shrink-0">
+            <LinkIcon aria-hidden="true" className="h-4 w-4" />
+            Admin invites
+          </a>
+        )}
       </div>
 
       {error && (
@@ -538,7 +546,7 @@ export const AdminUsers = () => {
         <>
           {/* Desktop Users Table */}
           <div className="hidden xl:block bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm rounded-2xl overflow-hidden transition-colors duration-300">
-            <div className="overflow-x-auto custom-scrollbar">
+            <div className="overflow-x-auto custom-scrollbar" role="region" aria-label="Scrollable records table" tabIndex={0}>
               <table className="w-full min-w-262.5 text-left border-collapse text-xs">
                 <thead>
                   <tr className="bg-slate-50 dark:bg-slate-900/40 text-slate-500 dark:text-slate-400 font-bold border-b border-slate-200 dark:border-slate-800">
@@ -727,10 +735,10 @@ export const AdminUsers = () => {
 
       {/* Platform Administrator: Invite Management Section */}
       {isSuperAdmin && (
-        <div className="space-y-4 pt-6 mt-6 border-t-2 border-dashed border-slate-200 dark:border-slate-800">
+        <div id="admin-invites" tabIndex={-1} role="region" aria-labelledby="admin-invites-heading" className="scroll-mt-4 space-y-4 pt-6 mt-6 border-t-2 border-dashed border-slate-200 dark:border-slate-800">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
             <div>
-              <h3 className="text-lg font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+              <h3 id="admin-invites-heading" className="text-lg font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
                 <Shield className="h-5 w-5 text-emerald-500" />
                 Admin Invite Management
               </h3>
@@ -807,7 +815,7 @@ export const AdminUsers = () => {
             </div>
           ) : inviteLinks.length > 0 ? (
             <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm rounded-2xl overflow-hidden transition-colors duration-300">
-              <div className="overflow-x-auto custom-scrollbar">
+              <div className="overflow-x-auto custom-scrollbar" role="region" aria-label="Scrollable records table" tabIndex={0}>
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="bg-slate-50 dark:bg-slate-900/40 text-slate-500 dark:text-slate-400 font-bold border-b border-slate-200 dark:border-slate-800">
@@ -926,7 +934,7 @@ export const AdminUsers = () => {
                 Loading activity logs...
               </div>
             ) : activityLogs.length > 0 ? (
-              <div className="overflow-x-auto custom-scrollbar">
+              <div className="overflow-x-auto custom-scrollbar" role="region" aria-label="Scrollable records table" tabIndex={0}>
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="bg-slate-50 dark:bg-slate-900/40 text-slate-500 dark:text-slate-400 font-bold border-b border-slate-200 dark:border-slate-800">
