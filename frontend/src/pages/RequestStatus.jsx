@@ -175,7 +175,7 @@ export const RequestStatus = () => {
             </div>
           </div>
 
-          <div className="h-[1px] bg-slate-100 dark:bg-slate-800" />
+          <div className="h-px bg-slate-100 dark:bg-slate-800" />
 
           <div className="space-y-3">
             <h5 className="text-xs font-bold text-slate-600 dark:text-slate-450 uppercase tracking-wider">Institution-Managed Payment Policy</h5>
