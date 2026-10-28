@@ -150,7 +150,7 @@ export const AdminInviteRegisterPage = () => {
     );
   }
 
-  // Valid token — show the admin registration form
+  // Valid token: show the admin registration form
   return (
     <div className="min-h-screen bg-white dark:bg-slate-950 flex items-center justify-center p-4 md:py-12 transition-colors duration-300 relative">
       {/* Theme toggle */}
@@ -187,7 +187,7 @@ export const AdminInviteRegisterPage = () => {
         <div className="p-3 bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-900/40 rounded-xl flex items-center gap-3">
           <ShieldCheck className="h-5 w-5 text-emerald-500 dark:text-emerald-400 shrink-0" />
           <p className="text-xs text-emerald-700 dark:text-emerald-400 font-semibold">
-            Verified invite link — complete the form below to create your administrator account.
+            Verified invite link: complete the form below to create your administrator account.
           </p>
         </div>
 

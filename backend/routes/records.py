@@ -55,6 +55,15 @@ def save_report(options: dict = Depends(filters), current_user=Depends(registere
     return {"report_id": record.report_id, "calculated_at": snapshot["calculated_at"], "totals": snapshot["totals"]}
 
 
+@router.get('/financial-summary.xlsx')
+def export_excel(options: dict = Depends(filters), current_user=Depends(registered_administrator), db: Session = Depends(get_db)):
+    from ..excel_reporting import workbook_bytes
+    return Response(workbook_bytes(reporting.financial_summary(db, **options)),
+        media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        headers={'Content-Disposition':'attachment; filename="campusaid-recorded-finances.xlsx"',
+                 'Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff'})
+
+
 @router.get("/archive")
 def archive(kind: Literal["students", "applications", "campaigns", "donations", "verification", "disbursements", "reports"] = "applications",
             q: str = Query("", max_length=100), state: str = Query("", max_length=80), start: date | None = None, end: date | None = None,

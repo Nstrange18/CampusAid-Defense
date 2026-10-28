@@ -1,3 +1,4 @@
+import { AuthWelcome } from '../components/AuthWelcome';
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -61,7 +62,7 @@ export const LoginPage = () => {
   };
 
   return (
-    <div className="min-h-screen bg-white dark:bg-slate-950 flex items-center justify-center p-4 transition-colors duration-300 relative">
+    <div className="auth-layout min-h-screen bg-white dark:bg-slate-950 flex items-center justify-center p-4 transition-colors duration-300 relative">
       {/* Theme toggle switch */}
       <div className="absolute top-4 right-4">
         <button
@@ -72,6 +73,7 @@ export const LoginPage = () => {
         </button>
       </div>
 
+      <AuthWelcome />
       <div className="bg-white dark:bg-slate-900 p-8 md:p-10 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xl dark:shadow-2xl/40 max-w-md w-full space-y-6 transition-all duration-300 hover:shadow-2xl">
         
         {/* Header */}

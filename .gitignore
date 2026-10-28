@@ -73,3 +73,20 @@ uploads/*
 !uploads/.gitkeep
 dummy_*.png
 test_flow.py
+
+# Release hygiene: never track local credentials, private keys or database backups.
+.env.*
+!.env.example
+!.env.development.example
+.pgpass
+*.pem
+*.p12
+*.key
+*.dump
+*.dump.gz
+*.pgdump
+*.backup
+*.bak
+*.sql.gz
+*.tar
+*.tar.gz

@@ -58,10 +58,15 @@ def audit(db, user, row, action):
 
 def view(db, row):
     messages = db.query(models.EnquiryMessage).filter_by(enquiry_id=row.enquiry_id).order_by(models.EnquiryMessage.message_id).all()
+    request = db.get(models.FundraisingRequest, row.request_id)
+    donation = db.get(models.DonationRecord, row.donation_id) if row.donation_id else None
     return dict(enquiry_id=row.enquiry_id, enquiry_type=row.enquiry_type, request_id=row.request_id,
+        request_title=request.title if request else None,
+        transaction_reference=donation.transaction_reference if donation else None,
         donation_id=row.donation_id, status=row.status, resolution=row.resolution, created_at=row.created_at, updated_at=row.updated_at,
         messages=[dict(message_id=m.message_id, sender_id=m.sender_id, sender_role=db.get(models.User,m.sender_id).role,
-                       message=m.message, created_at=m.created_at, evidence_available=bool(m.storage_key)) for m in messages])
+                       message=m.message, created_at=m.created_at, evidence_available=bool(m.storage_key),
+                       is_status_event=m.client_key.startswith('status-') and m.message.startswith('Status changed from ') and db.get(models.User,m.sender_id).role == 'admin') for m in messages])
 
 
 @router.get("")

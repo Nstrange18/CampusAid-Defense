@@ -2,6 +2,7 @@ import { ContentSkeleton } from '../components/Loading';
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
+import { campaignCategoryOptions } from '../utils/campaignCategories';
 import { HeartHandshake, Search, Layers, Clock, AlertCircle } from 'lucide-react';
 
 export const CampaignListing = () => {
@@ -67,11 +68,9 @@ export const CampaignListing = () => {
             className="w-full pl-10 pr-4 py-2 bg-slate-50 dark:bg-slate-950/40 border border-slate-200 dark:border-slate-800 rounded-xl text-xs focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/25 dark:text-slate-100 dark:focus:border-blue-500 transition-all cursor-pointer"
           >
             <option value="all">All Categories</option>
-            <option value="Tuition Fees">Tuition Fees</option>
-            <option value="Books & Materials">Books & Materials</option>
-            <option value="Accommodation & Hostel">Accommodation & Hostel</option>
-            <option value="Medical Aid">Medical Aid</option>
-            <option value="General Welfare">General Welfare</option>
+            {campaignCategoryOptions(campaigns).map(category => (
+              <option key={category} value={category}>{category}</option>
+            ))}
           </select>
         </div>
 

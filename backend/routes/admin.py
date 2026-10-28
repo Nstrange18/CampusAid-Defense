@@ -129,7 +129,7 @@ def get_admin_dashboard(current_user: models.User = Depends(auth.get_current_adm
         ]
     }
 
-@router.get("/requests/pending", response_model=list[schemas.FundraisingRequestOut])
+@router.get("/requests/pending", response_model=list[schemas.StudentRequestOut])
 def get_pending_requests(current_user: models.User = Depends(auth.get_current_admin), db: Session = Depends(get_db)):
     get_admin_record(current_user, db)
     return db.query(models.FundraisingRequest).filter(models.FundraisingRequest.application_status.in_(["submitted", "awaiting_institutional_verification", "under_review"])).all()
@@ -421,7 +421,7 @@ def reject_donation(id: int, rejection_data: dict, current_user: models.User = D
     log_admin_activity(db, current_user, "reject_donation", "donation", donation.donation_id, reason)
     return donation
 
-@router.get("/campaigns", response_model=list[schemas.FundraisingRequestOut])
+@router.get("/campaigns", response_model=list[schemas.StudentRequestOut])
 def get_all_campaigns(current_user: models.User = Depends(auth.get_current_admin), db: Session = Depends(get_db)):
     get_admin_record(current_user, db)
     return db.query(models.FundraisingRequest).order_by(models.FundraisingRequest.date_submitted.desc()).all()

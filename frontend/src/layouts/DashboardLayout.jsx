@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { api } from '../api';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -17,6 +18,21 @@ export const DashboardLayout = ({ children }) => {
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
+  const [unread, setUnread] = useState(0);
+  useEffect(() => {
+    let active = true;
+    setUnread(0);
+    if (!user) return;
+    const sync = () => api.get('/notifications').then(rows => {
+      if (active) setUnread(rows.filter(row => !row.is_read).length);
+    }).catch(() => {});
+    sync();
+    const timer = setInterval(sync, 30000);
+    window.addEventListener('campusaid-notifications-changed', sync);
+    window.addEventListener('focus', sync);
+    return () => { active = false; clearInterval(timer); window.removeEventListener('campusaid-notifications-changed', sync); window.removeEventListener('focus', sync); };
+  }, [user?.user_id, location.pathname]);
+  const unreadBadge = link => link.path === '/notifications' && unread > 0 ? <span aria-label={`${unread} unread notifications`} className="ml-2 shrink-0 rounded-full bg-teal-700 text-white px-2 py-0.5 text-xs tabular-nums">{unread}</span> : null;
   const drawer = useRef(null);
   useEffect(() => {
     if (!mobileMenuOpen) return;
@@ -109,7 +125,7 @@ export const DashboardLayout = ({ children }) => {
   );
 
   return (
-    <div className="h-screen bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col lg:flex-row overflow-hidden transition-colors duration-300">
+    <div className="relative h-dvh bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col lg:flex-row overflow-hidden transition-colors duration-300">
       <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:z-[100] focus:bg-white focus:p-3">Skip to main content</a>
       {/* Desktop Sidebar */}
       <aside className="hidden lg:flex lg:w-64 lg:h-screen lg:shrink-0 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 flex-col border-r border-slate-200/80 dark:border-slate-900 shadow-xl transition-all duration-300">
@@ -137,7 +153,7 @@ export const DashboardLayout = ({ children }) => {
               >
                 <div className="flex items-center gap-3">
                   <Icon className={`h-5 w-5 transition-transform group-hover:scale-105 duration-200 ${isActive ? 'text-white' : 'text-slate-400 dark:text-slate-500 group-hover:text-slate-700 dark:group-hover:text-slate-200'}`} />
-                  <span>{link.name}</span>
+                  <span>{link.name}</span>{unreadBadge(link)}
                 </div>
                 {isActive && <ChevronRight className="h-4 w-4" />}
               </Link>
@@ -167,7 +183,7 @@ export const DashboardLayout = ({ children }) => {
       </aside>
 
       {/* Mobile Menu & Header */}
-      <div className="lg:hidden flex items-center justify-between p-4 bg-white dark:bg-slate-950 text-slate-900 dark:text-white border-b border-slate-200 dark:border-slate-900 shadow-sm z-20 transition-colors duration-300">
+      <div className="lg:hidden shrink-0 flex items-center justify-between p-4 bg-white dark:bg-slate-950 text-slate-900 dark:text-white border-b border-slate-200 dark:border-slate-900 shadow-sm z-20 transition-colors duration-300">
         <div className="flex items-center gap-2">
           <BrandMark className="h-8 w-8" iconClassName="h-5 w-5" />
           <span className="font-bold text-lg">CampusAid</span>
@@ -221,7 +237,7 @@ export const DashboardLayout = ({ children }) => {
                   }`}
                 >
                   <Icon className="h-5 w-5" />
-                  <span>{link.name}</span>
+                  <span>{link.name}</span>{unreadBadge(link)}
                 </Link>
               );
             })}
@@ -249,9 +265,9 @@ export const DashboardLayout = ({ children }) => {
       </div>
 
       {/* Main Content Area */}
-      <div inert={mobileMenuOpen} className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
+      <div inert={mobileMenuOpen} className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
         {/* Top Header */}
-        <header className="hidden lg:flex items-center justify-between px-8 py-4 bg-white dark:bg-slate-900 border-b border-slate-200/80 dark:border-slate-800 shadow-sm transition-colors duration-300">
+        <header className="hidden lg:flex shrink-0 items-center justify-between px-8 py-4 bg-white dark:bg-slate-900 border-b border-slate-200/80 dark:border-slate-800 shadow-sm transition-colors duration-300">
           <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100 capitalize">{getPageTitle()}</h2>
           <div className="flex items-center gap-4">
             <ThemeToggle />
@@ -269,7 +285,7 @@ export const DashboardLayout = ({ children }) => {
         </header>
 
         {/* Dynamic page title for mobile */}
-        <div className="lg:hidden px-4 py-3 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between transition-colors duration-300">
+        <div className="lg:hidden shrink-0 px-4 py-3 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between transition-colors duration-300">
           <h2 className="text-sm font-bold text-slate-800 dark:text-slate-100 capitalize">{getPageTitle()}</h2>
           <span className="text-[10px] font-bold px-2 py-0.5 bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 rounded border border-blue-100 dark:border-blue-800/50 uppercase transition-colors duration-300">
             {roleLabel}
@@ -277,7 +293,7 @@ export const DashboardLayout = ({ children }) => {
         </div>
 
         {/* Scrollable Page Body */}
-        <main id="main-content" tabIndex={-1} className="flex-1 overflow-y-auto px-4 lg:px-8 py-6 max-w-7xl w-full mx-auto">
+        <main id="main-content" tabIndex={-1} className="relative flex-1 min-h-0 overflow-y-auto px-4 lg:px-8 py-6 max-w-7xl w-full mx-auto">
           {children}
         </main>
       </div>

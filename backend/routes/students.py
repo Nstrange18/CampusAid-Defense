@@ -63,7 +63,7 @@ def update_student_profile(profile_in: schemas.StudentUpdate, current_user: mode
     db.refresh(student)
     return student
 
-@router.post("/requests", response_model=schemas.FundraisingRequestOut, status_code=status.HTTP_201_CREATED)
+@router.post("/requests", response_model=schemas.StudentRequestOut, status_code=status.HTTP_201_CREATED)
 @financial_transaction
 def create_fundraising_request(request_in: schemas.FundraisingRequestCreate, current_user: models.User = Depends(auth.get_current_student), db: Session = Depends(get_db)):
     student = db.query(models.Student).filter(models.Student.user_id == current_user.user_id).populate_existing().with_for_update().first()
@@ -116,7 +116,7 @@ def create_fundraising_request(request_in: schemas.FundraisingRequestCreate, cur
     db.refresh(new_request)
     return new_request
 
-@router.get("/requests", response_model=list[schemas.FundraisingRequestOut])
+@router.get("/requests", response_model=list[schemas.StudentRequestOut])
 def get_student_requests(current_user: models.User = Depends(auth.get_current_student), db: Session = Depends(get_db)):
     student = db.query(models.Student).filter(models.Student.user_id == current_user.user_id).first()
     if not student:
@@ -125,7 +125,7 @@ def get_student_requests(current_user: models.User = Depends(auth.get_current_st
     requests = db.query(models.FundraisingRequest).filter(models.FundraisingRequest.student_id == student.student_id).all()
     return requests
 
-@router.get("/requests/{id}", response_model=schemas.FundraisingRequestOut)
+@router.get("/requests/{id}", response_model=schemas.StudentRequestOut)
 def get_student_request_by_id(id: int, current_user: models.User = Depends(auth.get_current_student), db: Session = Depends(get_db)):
     student = db.query(models.Student).filter(models.Student.user_id == current_user.user_id).first()
     if not student:
